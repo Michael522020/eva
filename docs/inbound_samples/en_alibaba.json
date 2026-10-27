@@ -1,0 +1,17 @@
+{
+  "synthetic": true,
+  "inquiry_id": "SYN-ALI-EN-001",
+  "thread_id": "thread-ali-en-001",
+  "sent_time": "2026-10-27T12:14:00Z",
+  "buyer_name": "Alex Example",
+  "buyer_email": "alex.example@example.com",
+  "buyer_company": "Example Imports LLC",
+  "buyer_country": "US",
+  "subject": "Quotation for EVA-SYN-X200",
+  "content": "Hello, this is Alex Example from Example Imports LLC in the United States. Please quote model EVA-SYN-X200 for 2000 pcs, delivery in 30 days, FOB. We need the unit price, the MOQ, and whether the CE and RoHS certificates are still valid. The lamps will be used in a warehouse project. Please include voltage, power and IP rating in your reply. Thank you.",
+  "form_fields": {
+    "product": "EVA-SYN-X200",
+    "qty": "2000",
+    "incoterm": "FOB"
+  }
+}

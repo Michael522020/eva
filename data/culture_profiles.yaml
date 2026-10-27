@@ -1,0 +1,460 @@
+# 国别文化配置。报价币种以 quote_rules 为准，本文件的 currency 只描述市场习惯，禁止换算。
+# 没把握的节日日期写在 notes 里并标 TODO_VERIFY，不编造具体公历。
+
+DE:
+  languages: [de, en]
+  formality: high
+  address_form: "Sie"
+  family_name_first: false
+  style: "技术优先、直接、克制，像工程说明而不是广告"
+  must_include: ["技术参数", "有效认证", "数据表中的交期", "包装"]
+  avoid: ["夸张形容词", "模糊交期", "电话硬推销", "过度寒暄"]
+  avoid_phrases: ["das Beste", "weltweit Nr. 1", "garantiert"]
+  price_talk: "只报引用到的单价和阶梯，不预留虚高谈判空间"
+  greeting_by_time: true
+  weekend: [SA, SU]
+  fixed_holidays: ["01-01", "10-03", "12-25", "12-26"]
+  holidays: ["复活节 TODO_VERIFY 每年日期不同", "8月暑期各州不一致 TODO_VERIFY"]
+  units: metric
+  currency: EUR
+  rtl: false
+  notes: "附件优先数据表。暑期缓冲周数按客户所在州确认。TODO_VERIFY"
+
+US:
+  languages: [en]
+  formality: low
+  address_form: "first_name"
+  family_name_first: false
+  style: "开头就写清能回答的事项，句子短"
+  must_include: ["引用到的价格", "数据表中的交期", "下一步只有一个"]
+  avoid: ["空泛寒暄", "没有依据的退换承诺"]
+  avoid_phrases: []
+  price_talk: "只报有记录的价格，不写没有依据的退换政策"
+  greeting_by_time: true
+  weekend: [SA, SU]
+  fixed_holidays: ["01-01", "07-04", "12-25"]
+  holidays: ["感恩节 TODO_VERIFY 每年日期不同"]
+  units: imperial
+  currency: USD
+  rtl: false
+  notes: "美国有多个时区，默认 America/New_York。TODO_VERIFY 客户所在州"
+
+GB:
+  languages: [en]
+  formality: medium
+  address_form: "first_name"
+  family_name_first: false
+  style: "礼貌、具体、少形容词"
+  must_include: ["技术参数", "贸易术语"]
+  avoid: ["夸张承诺"]
+  avoid_phrases: []
+  price_talk: "给出引用单价，不讨价还价"
+  greeting_by_time: true
+  weekend: [SA, SU]
+  fixed_holidays: ["01-01", "12-25", "12-26"]
+  holidays: ["银行假日 TODO_VERIFY"]
+  units: metric
+  currency: GBP
+  rtl: false
+  notes: "官方计量用公制。TODO_VERIFY 个别买家仍用英制"
+
+FR:
+  languages: [fr, en]
+  formality: high
+  address_form: "vous"
+  family_name_first: false
+  style: "结构清楚，先称呼后事项"
+  must_include: ["技术参数", "贸易术语"]
+  avoid: ["直呼其名开场", "夸张形容词"]
+  avoid_phrases: []
+  price_talk: "报引用单价，不主动打折"
+  greeting_by_time: true
+  weekend: [SA, SU]
+  fixed_holidays: ["01-01", "05-01", "07-14", "11-11", "12-25"]
+  holidays: ["复活节周一 TODO_VERIFY"]
+  units: metric
+  currency: EUR
+  rtl: false
+  notes: ""
+
+IT:
+  languages: [it, en]
+  formality: high
+  address_form: "Lei"
+  family_name_first: false
+  style: "正式、具体"
+  must_include: ["技术参数", "包装"]
+  avoid: ["过于随意的称呼"]
+  avoid_phrases: []
+  price_talk: "报引用单价"
+  greeting_by_time: true
+  weekend: [SA, SU]
+  fixed_holidays: ["01-01", "04-25", "05-01", "06-02", "12-25"]
+  holidays: ["复活节 TODO_VERIFY"]
+  units: metric
+  currency: EUR
+  rtl: false
+  notes: "八月休假习惯常见，具体周数 TODO_VERIFY"
+
+ES:
+  languages: [es, en]
+  formality: high
+  address_form: "usted"
+  family_name_first: false
+  style: "初次用 usted，事项分点"
+  must_include: ["技术参数"]
+  avoid: ["第一次就用 tú"]
+  avoid_phrases: []
+  price_talk: "报引用单价"
+  greeting_by_time: true
+  weekend: [SA, SU]
+  fixed_holidays: ["01-01", "01-06", "05-01", "10-12", "12-25"]
+  holidays: ["各自治区假日 TODO_VERIFY"]
+  units: metric
+  currency: EUR
+  rtl: false
+  notes: "电脑一词用 ordenador，不用墨西哥的 computadora"
+
+BR:
+  languages: [pt-BR]
+  formality: medium
+  address_form: "Prezado(a)"
+  family_name_first: false
+  style: "关系导向，可以有一句简短问候，然后进入事项"
+  must_include: ["价格来源", "付款需要客户确认"]
+  avoid: ["写成西班牙语", "催促口吻"]
+  avoid_phrases: ["gracias", "precio", "plazo"]
+  price_talk: "付款条件只追问，不编造账期"
+  greeting_by_time: true
+  weekend: [SA, SU]
+  fixed_holidays: ["01-01", "04-21", "09-07", "10-12", "11-15", "12-25"]
+  holidays: ["狂欢节 TODO_VERIFY 每年日期不同"]
+  units: metric
+  currency: BRL
+  rtl: false
+  notes: "WhatsApp 是常用渠道。必须使用 pt-BR。货币偏好不等于可以换算报价"
+
+MX:
+  languages: [es]
+  formality: high
+  address_form: "usted"
+  family_name_first: false
+  style: "正式西语，用词按墨西哥"
+  must_include: ["技术参数"]
+  avoid: ["西班牙本土用词 ordenador"]
+  avoid_phrases: []
+  price_talk: "报引用单价"
+  greeting_by_time: true
+  weekend: [SA, SU]
+  fixed_holidays: ["01-01", "05-01", "09-16", "12-25"]
+  holidays: ["亡灵节 11-02 商业影响 TODO_VERIFY"]
+  units: metric
+  currency: MXN
+  rtl: false
+  notes: "电脑一词用 computadora"
+
+RU:
+  languages: [ru]
+  formality: high
+  address_form: "Вы"
+  family_name_first: false
+  style: "用西里尔字母，强调耐用和有记录的参数"
+  must_include: ["技术参数", "有效认证名称"]
+  avoid: ["拉丁字母句子", "反复改价"]
+  avoid_phrases: []
+  price_talk: "价格锚定在引用行，不来回改口"
+  greeting_by_time: true
+  weekend: [SA, SU]
+  fixed_holidays: ["01-01", "05-01", "05-09", "06-12"]
+  holidays: ["新年假期跨日 TODO_VERIFY"]
+  units: metric
+  currency: RUB
+  rtl: false
+  notes: "EAC 只有证书表里有记录才能写。俄语和乌克兰语不可互换"
+
+AE:
+  languages: [ar, en]
+  formality: high
+  address_form: "Mr."
+  family_name_first: false
+  style: "现代标准阿拉伯语或英语，初次不要过于直接"
+  must_include: ["称谓", "引用价格"]
+  avoid: ["斋月催单", "限时优惠", "埃及方言"]
+  avoid_phrases: ["إزيك", "عامل إيه"]
+  price_talk: "谈判空间百分比没有公司制度前不写入草稿。TODO_VERIFY"
+  greeting_by_time: true
+  weekend: [SA, SU]
+  fixed_holidays: ["12-02"]
+  holidays: ["斋月与开斋节日期每年不同 TODO_VERIFY"]
+  ramadan_windows: []
+  units: metric
+  currency: AED
+  rtl: true
+  notes: "2022-01-01 起阿联酋官方周末为周六周日。旧资料写周五周六。客户实际休息日 TODO_VERIFY"
+
+SA:
+  languages: [ar, en]
+  formality: high
+  address_form: "Mr."
+  family_name_first: false
+  style: "现代标准阿拉伯语，称呼用先生加姓"
+  must_include: ["称谓"]
+  avoid: ["斋月催单", "限时优惠", "方言"]
+  avoid_phrases: ["إزيك"]
+  price_talk: "谈判空间百分比没有公司制度前不写入草稿。TODO_VERIFY"
+  greeting_by_time: true
+  weekend: [FR, SA]
+  fixed_holidays: ["09-23"]
+  holidays: ["斋月日期每年不同 TODO_VERIFY"]
+  ramadan_windows: []
+  units: metric
+  currency: SAR
+  rtl: true
+  notes: "周末按周五周六写入。2026 年是否变化 TODO_VERIFY"
+
+IN:
+  languages: [en, hi]
+  formality: medium
+  address_form: "Mr."
+  family_name_first: false
+  style: "价格和起订量写清楚，客户写印地语才回印地语"
+  must_include: ["阶梯价来源", "MOQ"]
+  avoid: ["面议", "没有阶梯的模糊报价"]
+  avoid_phrases: ["面议"]
+  price_talk: "只列报价表里真实存在的阶梯，不说面议"
+  greeting_by_time: true
+  weekend: [SA, SU]
+  fixed_holidays: ["01-26", "08-15", "10-02"]
+  holidays: ["排灯节日期每年不同 TODO_VERIFY"]
+  units: metric
+  currency: INR
+  rtl: false
+  notes: "印度有多个时区，默认 Asia/Kolkata。TODO_VERIFY"
+
+JP:
+  languages: [ja]
+  formality: very_high
+  address_form: "様"
+  family_name_first: true
+  style: "敬语，拒绝要委婉，不催促当场决定"
+  must_include: ["技术参数", "敬语"]
+  avoid: ["直接否定", "一次催结论"]
+  avoid_phrases: ["ダメです", "無理です"]
+  price_talk: "报引用单价，不施压"
+  greeting_by_time: true
+  weekend: [SA, SU]
+  fixed_holidays: ["01-01", "02-11", "02-23", "04-29", "05-03", "05-04", "05-05", "11-03", "11-23"]
+  holidays: ["盂兰盆日期按企业日历 TODO_VERIFY"]
+  units: metric
+  currency: JPY
+  rtl: false
+  notes: "商务用敬语。姓在前"
+
+KR:
+  languages: [ko]
+  formality: high
+  address_form: "님"
+  family_name_first: true
+  style: "初次用敬语，重视样品和后续关系"
+  must_include: ["敬语终结"]
+  avoid: ["半语"]
+  avoid_phrases: []
+  price_talk: "报引用单价"
+  greeting_by_time: true
+  weekend: [SA, SU]
+  fixed_holidays: ["01-01", "03-01", "05-05", "06-06", "08-15", "10-03", "10-09", "12-25"]
+  holidays: ["春节与中秋按农历 TODO_VERIFY"]
+  units: metric
+  currency: KRW
+  rtl: false
+  notes: "姓在前"
+
+TR:
+  languages: [tr]
+  formality: high
+  address_form: "Sayın"
+  family_name_first: false
+  style: "注意 İ/ı，不用英文 I 代替"
+  must_include: ["技术参数"]
+  avoid: ["把 İstanbul 写成 Istanbul"]
+  avoid_phrases: []
+  price_talk: "报引用单价"
+  greeting_by_time: true
+  weekend: [SA, SU]
+  fixed_holidays: ["01-01", "04-23", "05-01", "05-19", "07-15", "08-30", "10-29"]
+  holidays: ["开斋节与古尔邦节日期每年不同 TODO_VERIFY"]
+  units: metric
+  currency: TRY
+  rtl: false
+  notes: ""
+
+VN:
+  languages: [vi]
+  formality: high
+  address_form: "Anh/Chị"
+  family_name_first: true
+  style: "保留声调，姓在前"
+  must_include: ["技术参数"]
+  avoid: ["去掉声调"]
+  avoid_phrases: []
+  price_talk: "报引用单价"
+  greeting_by_time: true
+  weekend: [SA, SU]
+  fixed_holidays: ["01-01", "04-30", "05-01", "09-02"]
+  holidays: ["春节日期每年不同 TODO_VERIFY"]
+  units: metric
+  currency: VND
+  rtl: false
+  notes: ""
+
+TH:
+  languages: [th]
+  formality: high
+  address_form: "คุณ"
+  family_name_first: false
+  style: "保留声调符号"
+  must_include: ["技术参数"]
+  avoid: ["去掉声调"]
+  avoid_phrases: []
+  price_talk: "报引用单价"
+  greeting_by_time: true
+  weekend: [SA, SU]
+  fixed_holidays: ["01-01", "04-06", "04-13", "04-14", "04-15", "05-01", "12-05", "12-10", "12-31"]
+  holidays: ["宋干节具体放假安排 TODO_VERIFY"]
+  units: metric
+  currency: THB
+  rtl: false
+  notes: ""
+
+ID:
+  languages: [id]
+  formality: medium
+  address_form: "Bapak/Ibu"
+  family_name_first: false
+  style: "礼貌、具体"
+  must_include: ["技术参数"]
+  avoid: ["过于随意"]
+  avoid_phrases: []
+  price_talk: "报引用单价"
+  greeting_by_time: true
+  weekend: [SA, SU]
+  fixed_holidays: ["01-01", "08-17", "12-25"]
+  holidays: ["开斋节日期每年不同 TODO_VERIFY"]
+  units: metric
+  currency: IDR
+  rtl: false
+  notes: "印尼有多个时区，默认 Asia/Jakarta。TODO_VERIFY"
+
+NG:
+  languages: [en]
+  formality: medium
+  address_form: "Mr."
+  family_name_first: false
+  style: "先回应付款与清关疑虑，但不编造账期"
+  must_include: ["付款方式需要确认", "单证以实际出货为准"]
+  avoid: ["编造信用证条款"]
+  avoid_phrases: []
+  price_talk: "不主动承诺赊账"
+  greeting_by_time: true
+  weekend: [SA, SU]
+  fixed_holidays: ["01-01", "10-01", "12-25"]
+  holidays: ["其他公共假日 TODO_VERIFY"]
+  units: metric
+  currency: NGN
+  rtl: false
+  notes: "付款安全是常见疑虑。可接受的付款方式必须来自业务配置"
+
+ZA:
+  languages: [en]
+  formality: medium
+  address_form: "Mr."
+  family_name_first: false
+  style: "直接说明有记录的事实，付款和清关只追问"
+  must_include: ["单证需要确认"]
+  avoid: ["编造清关承诺"]
+  avoid_phrases: []
+  price_talk: "报引用单价"
+  greeting_by_time: true
+  weekend: [SA, SU]
+  fixed_holidays: ["01-01", "04-27", "12-16", "12-25"]
+  holidays: ["其他公共假日 TODO_VERIFY"]
+  units: metric
+  currency: ZAR
+  rtl: false
+  notes: ""
+
+PL:
+  languages: [pl, en]
+  formality: high
+  address_form: "Pan/Pani"
+  family_name_first: false
+  style: "正式"
+  must_include: ["技术参数"]
+  avoid: ["过于随意"]
+  avoid_phrases: []
+  price_talk: "报引用单价"
+  greeting_by_time: true
+  weekend: [SA, SU]
+  fixed_holidays: ["01-01", "01-06", "05-01", "05-03", "11-01", "11-11", "12-25"]
+  holidays: ["复活节 TODO_VERIFY"]
+  units: metric
+  currency: PLN
+  rtl: false
+  notes: ""
+
+NL:
+  languages: [nl, en]
+  formality: medium
+  address_form: "u"
+  family_name_first: false
+  style: "直接、省形容词"
+  must_include: ["技术参数"]
+  avoid: ["夸张"]
+  avoid_phrases: []
+  price_talk: "报引用单价"
+  greeting_by_time: true
+  weekend: [SA, SU]
+  fixed_holidays: ["01-01", "04-27", "05-05", "12-25", "12-26"]
+  holidays: ["国王日遇周日顺延 TODO_VERIFY"]
+  units: metric
+  currency: EUR
+  rtl: false
+  notes: ""
+
+AU:
+  languages: [en]
+  formality: low
+  address_form: "first_name"
+  family_name_first: false
+  style: "简短直接"
+  must_include: ["引用价格或缺失说明"]
+  avoid: ["空泛寒暄"]
+  avoid_phrases: []
+  price_talk: "报引用单价"
+  greeting_by_time: true
+  weekend: [SA, SU]
+  fixed_holidays: ["01-01", "01-26", "04-25", "12-25"]
+  holidays: ["各州假日 TODO_VERIFY"]
+  units: metric
+  currency: AUD
+  rtl: false
+  notes: "多个时区，默认 Australia/Sydney。TODO_VERIFY"
+
+CA:
+  languages: [en, fr]
+  formality: medium
+  address_form: "first_name"
+  family_name_first: false
+  style: "具体。客户写法语则用法语"
+  must_include: ["技术参数"]
+  avoid: ["忽略法语客户"]
+  avoid_phrases: []
+  price_talk: "报引用单价"
+  greeting_by_time: true
+  weekend: [SA, SU]
+  fixed_holidays: ["01-01", "07-01", "12-25"]
+  holidays: ["感恩节日期与美国不同 TODO_VERIFY"]
+  units: metric
+  currency: CAD
+  rtl: false
+  notes: "多个时区，默认 America/Toronto。TODO_VERIFY。魁北克客户可能用法语"

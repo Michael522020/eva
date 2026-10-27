@@ -1,0 +1,9 @@
+# 占位筛查名单，不是法律意见，也不是完整制裁清单。
+# 上线前必须换成公司合规供应商的数据。TODO_VERIFY
+countries:
+  - KP
+  - IR
+  - SY
+  - CU
+entities: []
+dual_use_hs_prefixes: []

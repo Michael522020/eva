@@ -1,0 +1,13 @@
+{
+  "synthetic": true,
+  "channel": "email",
+  "message_id": "SYN-DE-MAIL-001",
+  "thread_id": "thread-de-001",
+  "from_name": "Alex Beispiel",
+  "from_email": "alex.beispiel@example.com",
+  "company": "Beispiel GmbH",
+  "country": "DE",
+  "subject": "Anfrage EVA-SYN-X200",
+  "date": "2026-10-27T19:14:00+01:00",
+  "body": "Guten Tag, wir sind Beispiel GmbH in Deutschland und bitten um ein Angebot für das Modell EVA-SYN-X200. Wir benötigen 2000 Stück und eine Lieferzeit von 30 Tagen unter FOB. Bitte nennen Sie den Stückpreis, die Mindestbestellmenge und ob ein gültiges CE Zertifikat vorliegt. Die Ware soll industriell eingesetzt werden. Bitte antworten Sie mit den technischen Daten zu Spannung, Leistung und Schutzart. Vielen Dank und mit freundlichen Grüßen, Alex Beispiel, Einkauf, Beispiel GmbH."
+}

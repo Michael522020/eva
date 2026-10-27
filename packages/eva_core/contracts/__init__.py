@@ -1,0 +1,41 @@
+"""跨模块数据契约。"""
+
+from eva_core.contracts.models import (
+    Action,
+    AttachmentRef,
+    Certification,
+    Channel,
+    Citation,
+    CustomerFlags,
+    CustomerHistory,
+    CustomerProfile,
+    GuardResult,
+    InboundMessage,
+    Intent,
+    LeadTier,
+    ProductSKU,
+    QuoteRule,
+    ReplyDecision,
+    Sender,
+    SendResult,
+)
+
+__all__ = [
+    "Action",
+    "AttachmentRef",
+    "Certification",
+    "Channel",
+    "Citation",
+    "CustomerFlags",
+    "CustomerHistory",
+    "CustomerProfile",
+    "GuardResult",
+    "InboundMessage",
+    "Intent",
+    "LeadTier",
+    "ProductSKU",
+    "QuoteRule",
+    "ReplyDecision",
+    "Sender",
+    "SendResult",
+]
