@@ -1,121 +1,202 @@
-# Eva · 多语种询盘应答 Agent
+# Eva · Multilingual Inquiry Reply Agent
 
-<p><strong style="color:#b00020">简体中文：</strong>当前数据是占位数据，放在 <code>data/seeds/_synthetic/</code>。价格、认证、证书号都是虚构的。读取时会打出 <code>[SYNTHETIC DATA]</code>。自动发送被强制关闭，草稿只能进人审。不能用于真实报价。</p>
-<p><strong style="color:#b00020">繁體中文：</strong>目前資料是占位資料，放在 <code>data/seeds/_synthetic/</code>。價格、認證、證書號都是虛構的。讀取時會輸出 <code>[SYNTHETIC DATA]</code>。自動發送被強制關閉，草稿只能進人工審核。不能用於真實報價。</p>
-<p><strong style="color:#b00020">English:</strong> The bundled tables are synthetic and live in <code>data/seeds/_synthetic/</code>. Prices, certificates, and certificate numbers are fictional. Readers log <code>[SYNTHETIC DATA]</code>. Auto-send is forced off. Drafts can only enter human review. Do not use them for a real quotation.</p>
-<p><strong style="color:#b00020">Français :</strong> Les tables fournies sont fictives, dans <code>data/seeds/_synthetic/</code>. Les prix et les numéros de certificat sont inventés pour l’essai. L’envoi automatique est bloqué. Les brouillons vont uniquement en relecture humaine.</p>
-<p><strong style="color:#b00020">Español:</strong> Las tablas incluidas son ficticias y están en <code>data/seeds/_synthetic/</code>. Los precios y los números de certificado no son reales. El envío automático está apagado. Los borradores solo pasan a revisión humana.</p>
-<p><strong style="color:#b00020">Português:</strong> As tabelas incluídas são fictícias e ficam em <code>data/seeds/_synthetic/</code>. Preços e números de certificado não são reais. O envio automático está desligado. Os rascunhos só seguem para revisão humana.</p>
-<div dir="rtl"><p><strong style="color:#b00020">العربية:</strong> الجداول المرفقة تجريبية وتقع في <code>data/seeds/_synthetic/</code>. الأسعار وأرقام الشهادات غير حقيقية. الإرسال التلقائي مغلق. المسودات تذهب فقط إلى المراجعة البشرية.</p></div>
-<p><strong style="color:#b00020">Deutsch:</strong> Die mitgelieferten Tabellen sind Platzhalter unter <code>data/seeds/_synthetic/</code>. Preise und Zertifikatsnummern sind erfunden. Automatisches Senden ist aus. Entwürfe gehen nur in die menschliche Prüfung.</p>
+<p align="center">
+  <b>Languages:</b>
+  <a href="./README.md">English</a> ·
+  <a href="./README.zh-CN.md">简体中文</a> ·
+  <a href="./README.zh-TW.md">繁體中文</a> ·
+  <a href="./README.fr.md">Français</a> ·
+  <a href="./README.es.md">Español</a> ·
+  <a href="./README.pt-BR.md">Português (BR)</a> ·
+  <a href="./README.ar.md">العربية</a> ·
+  <a href="./README.de.md">Deutsch</a>
+</p>
 
-[简体中文](#简体中文) · [繁體中文](#繁體中文) · [English](#english) · [Français](#français) · [Español](#español) · [Português](#português) · [العربية](#العربية) · [Deutsch](#deutsch)
+> An inquiry-handling agent for export-oriented manufacturers. It picks up inbound trade inquiries around the clock, drafts a reply in the buyer's own language, and **refuses to send anything on its own when a number or a certificate might be wrong.**
+>
+> **Repository status:** the code on `main` is the V1.0 skeleton. The V2.0 upgrade plan lives in [`docs/PRD.md`](docs/PRD.md) and is tracked in [`docs/实施计划.md`](docs/实施计划.md). See [Current Status](#13-current-status) for what actually works today.
+
+| | |
+|---|---|
+| Document version | v1.0 |
+| Project version | Eva V2.0 (upgrade planned) |
+| Baseline commit | `7277a23` (2026-10-27) |
+| Stack | Python 3.11 · FastAPI · LangGraph · Postgres + pgvector · Redis · Next.js |
 
 ---
 
-## 简体中文
+## 1. What this is
 
-Eva 接收阿里国际站、邮件和 WhatsApp 询盘，识别语言，检索占位产品、报价和认证，用目标语言写回复草稿，再经过 12 条红线校验。含报价、新客户或任何红线命中都不会自动发出。
+**In three sentences**:
 
-### 十分钟跑起来
+1. It receives trade inquiries from Alibaba.com, email, and WhatsApp, detects the buyer's language, and looks up the matching product, quote, and certification records.
+2. It writes a reply draft in the buyer's own language, and every amount in that draft traces back to one specific row of the quote table.
+3. It runs twelve guardrail rules before anything may leave the building. **A quote, a new customer, or any single guardrail hit means a human reviews it — never an automatic send.**
 
-需要 Python 3.11 或 3.12、[uv](https://docs.astral.sh/uv/)、Node.js 20、Docker。
+### Capability table
 
-```bash
-docker compose up -d
-copy .env.example .env
-uv sync
-uv run pytest -q
-uv run uvicorn apps.api.main:app --port 8000
+| Capability | Status | Notes |
+|---|---|---|
+| Multi-channel intake | Alibaba only on `main`; V2.0 adds email and WhatsApp, for three channels in total | Signature check, idempotency, thread aggregation |
+| Language detection | 13 verified languages, 24 market culture profiles | `pt-BR` is forced for Brazil; Spanish trigger words are banned in Portuguese output |
+| Quote traceability | Every amount must equal the cited quote row | If it cannot be found, the gap is recorded — never estimated |
+| Certification check | 12 certification families, expired ones excluded | A false certification claim is stripped and escalated |
+| Guardrail gate | 12 rules, all fail-closed | A rule that throws is treated as a hit |
+| Localization | 8 deterministic steps, no model calls | Terms, units, currency, dates, salutation, greeting, holidays, length |
+| Review console | One screen with everything needed to decide | Keyboard-driven, one-click accept, no second confirmation |
+| Feedback loop | Human edits flow back into few-shot, weighted above history | 14 fixed rejection reasons, free text not allowed |
+| Evaluation gate | 60-case suite, two gate layers | Synthetic scores are explicitly not a launch criterion |
+| Kill switch | Global / language / country / salesperson | New inquiries move to human review within 30 seconds |
+
+---
+
+## 2. Architecture
+
+```mermaid
+graph TB
+    subgraph CH["Intake"]
+        AL[Alibaba.com]
+        ML[Email IMAP]
+        WA[WhatsApp]
+        AD["Channel adapter<br/>verify · normalize"]
+    end
+    subgraph GOV["Intake governance"]
+        DEDUP["Idempotency"]
+        SPAM["Spam triage"]
+        SESS["Thread aggregation"]
+    end
+    subgraph AGENT["Agent chain · LangGraph, 11 nodes"]
+        direction LR
+        N1[normalize] --> N2[intent] --> N3[tier] --> N4[customer] --> N5[retrieve]
+        N5 --> N6[plan] --> N7[generate] --> N8[localize] --> N9[guard] --> N10[route] --> N11[persist]
+    end
+    subgraph DATA["Knowledge and rules"]
+        PG[("Postgres + pgvector<br/>quotes · certs · glossary · culture")]
+        GL["12 guardrail rules"]
+        CP["Culture profiles · 24 markets"]
+    end
+    subgraph OPS["Review and operations"]
+        QC[Review queue]
+        DASH[Dashboard]
+        AUDIT[Audit log]
+        KS[Kill switch]
+    end
+    AL --> AD
+    ML --> AD
+    WA --> AD
+    AD --> DEDUP --> SPAM --> SESS --> AGENT
+    N5 <--> PG
+    N8 <--> CP
+    N9 <--> GL
+    N11 --> PG
+    N11 --> QC
+    QC --> DASH
+    N9 --> AUDIT
+    KS -. effective .-> N10
 ```
 
-另开一个终端：
+**Layering rules**: the guardrail layer only decides, the knowledge layer only produces facts, the generation layer only writes prose, the localization layer only applies deterministic transforms, the routing layer only picks an action. Full rules in [`docs/CONTRACT.md`](docs/CONTRACT.md).
 
-```bash
-cd apps/console
-npm install
-npm run dev
+---
+
+## 3. Core flow
+
+### 3.1 One inquiry, end to end
+
+```mermaid
+flowchart TD
+    A[Inquiry arrives] --> B{Signature valid?}
+    B -- no --> B1[Reject and audit]
+    B -- yes --> C{Already processed?}
+    C -- yes --> C1[Return duplicate marker]
+    C -- no --> D[Normalize]
+    D --> E[Spam triage]
+    E --> F{Tier D?}
+    F -- yes --> F1[Archive with trace]
+    F -- no --> G[Aggregate thread history]
+    G --> H[Intent and lead tier]
+    H --> I[Customer match and language decision]
+    I --> J[Retrieve quotes, certs, terms, few-shot]
+    J --> K{Exactly one quote row?}
+    K -- no --> K1[Record gap, do not estimate]
+    K -- yes --> L[Plan answer points and up to 2 questions]
+    L --> M[Generate in target language]
+    M --> N[Localize in 8 steps]
+    N --> O[Twelve guardrails, fail-closed]
+    O --> P{Hit?}
+    P -- yes --> P1[Strip or reject]
+    P -- no --> Q[Route]
+    P1 --> Q
+    Q --> R{Action}
+    R -- auto send --> S[Send inside customer local window]
+    R -- human review --> T[Enqueue for review]
+    R -- escalate --> U[Hand to compliance]
+    R -- reject --> V[Archive]
+    S --> W[Persist and write audit]
+    T --> W
+    U --> W
+    V --> W
 ```
 
-浏览器打开 `http://127.0.0.1:3000/review`。队列里是三条占位询盘：德语邮件、英语阿里国际站、巴西葡语 WhatsApp。
-
-单条样本：
-
-```bash
-uv run python -m eva_core.agent.run --sample docs/inbound_samples/de_email.json
-```
-
-重复推送同一条阿里询盘时，第二次返回 `{"duplicate": true}`。
-
-如果 PyPI 下载中断，可以改用镜像：`uv sync --default-index https://pypi.tuna.tsinghua.edu.cn/simple`。
-
-### 架构
+### 3.2 The eight localization steps
 
 ```mermaid
 flowchart LR
-  webhook[渠道适配器] --> dedupe[去重与反垃圾]
-  dedupe --> lang[语言与客户]
-  lang --> kb[报价与认证检索]
-  kb --> draft[目标语言草稿]
-  draft --> guard[十二条红线]
-  guard --> route[人审 / 升级 / 拒绝]
+    L1[1 term lock] --> L2[2 units] --> L3[3 currency] --> L4[4 dates]
+    L4 --> L5[5 salutation] --> L6[6 time-of-day] --> L7[7 holidays] --> L8[8 length]
+    L8 --> T["emit localize_trace<br/>visible in the review console"]
 ```
 
-状态机节点：`normalize → classify_intent → score_lead → match_customer → retrieve → plan → draft → localize → guard → route → persist`。
-
-本地化八步都不调用模型：术语锁定、单位、币种不换算、日期、称呼、问候、假日、长度。报价币种只来自报价行。
-
-### 换成真实数据之前
-
-把真实的 `products.csv`、`quotes.csv`、`certifications.csv`、`glossary.csv` 放到 `data/seeds/`，不要放进 `_synthetic`。准备至少三条脱敏真实询盘。确认有业务员参与人审。评测集里的合成夹具不能当上线依据，见 `docs/judge_calibration.md` 和 `docs/rollout_plan.md`。
-
-提示词原文在 `docs/prompt_kit.md`、`P1_core_agent.md`、`P2_multilingual.md`、`P3_hitl_evals.md`。
+Every step is written to `localize_trace`, so a reviewer can see exactly which transforms were applied to a given draft.
 
 ---
 
-## 繁體中文
+## 4. Key sequence
 
-Eva 接收阿里國際站、郵件和 WhatsApp 詢盤，辨識語言，檢索占位產品、報價和認證，用目標語言寫回覆草稿，再經過 12 條紅線檢查。含報價、新客戶或任何紅線命中都不會自動送出。
+```mermaid
+sequenceDiagram
+    participant B as Buyer
+    participant CH as Channel
+    participant API as API
+    participant AG as Agent
+    participant LLM as Model
+    participant GR as Guardrails
+    participant DB as Postgres
+    participant R as Salesperson
+    participant UI as Review console
 
-### 十分鐘跑起來
-
-需要 Python 3.11 或 3.12、uv、Node.js 20、Docker。
-
-```bash
-docker compose up -d
-copy .env.example .env
-uv sync
-uv run pytest -q
-uv run uvicorn apps.api.main:app --port 8000
+    B->>CH: Inquiry (German, model + qty + lead time)
+    CH->>API: Webhook callback
+    API->>API: Verify signature and idempotency
+    API->>AG: Enqueue
+    AG->>DB: Load thread context
+    AG->>AG: Extract, tier, decide language
+    AG->>DB: Retrieve quote and certificates
+    AG->>LLM: Generate in target language
+    LLM-->>AG: German draft
+    AG->>AG: Localize in 8 steps
+    AG->>GR: Twelve guardrails
+    GR-->>AG: Hit set
+    AG->>AG: Route (a quote forces human review)
+    AG->>DB: Persist decision and guardrail events
+    AG->>UI: Add to review queue
+    API-->>CH: Enveloped response
+    R->>UI: Open queue
+    UI-->>R: Source, draft, cited row, gaps, guardrails, trace
+    R->>UI: Edit and accept
+    UI->>DB: Write feedback (original, final, diff, reason)
+    DB->>DB: Edited draft enters few-shot, weighted above history
 ```
-
-另一個終端機：
-
-```bash
-cd apps/console
-npm install
-npm run dev
-```
-
-打開 `http://127.0.0.1:3000/review`。隊列裡是三條占位詢盤：德文郵件、英文阿里國際站、巴西葡萄牙文 WhatsApp。
-
-```bash
-uv run python -m eva_core.agent.run --sample docs/inbound_samples/de_email.json
-```
-
-同一條阿里詢盤推送兩次時，第二次回傳 `{"duplicate": true}`。
-
-正式使用前，請把真實四張表放到 `data/seeds/`，並準備脫敏後的真實詢盤。占位評測不能作為上線依據。
 
 ---
 
-## English
+## 5. Quick start
 
-Eva accepts Alibaba, email, and WhatsApp inquiries, detects the language, looks up the placeholder product, quote, and certificate rows, writes a draft in the target language, and runs twelve guard rules. A quote, a new customer, or any guard hit cannot be auto-sent.
+### 5.1 Requirements
 
-### Run it in about ten minutes
+Python 3.11 or 3.12, [`uv`](https://docs.astral.sh/uv/), Node.js 20, Docker.
 
-You need Python 3.11 or 3.12, uv, Node.js 20, and Docker.
+### 5.2 Run it
 
 ```bash
 docker compose up -d
@@ -133,196 +214,286 @@ npm install
 npm run dev
 ```
 
-Open `http://127.0.0.1:3000/review`. The queue contains three placeholder inquiries: a German email, an English Alibaba inquiry, and a Brazilian Portuguese WhatsApp message.
+Open `http://127.0.0.1:3000/review`. The queue holds three placeholder inquiries: a German email, an English Alibaba inquiry, and a Brazilian Portuguese WhatsApp message.
+
+### 5.3 Smoke test
 
 ```bash
+# one sample
 uv run python -m eva_core.agent.run --sample docs/inbound_samples/de_email.json
+
+# push the same Alibaba payload twice; the second returns {"duplicate": true}
+uv run python -m eva_core.agent.run --sample docs/inbound_samples/en_alibaba.json
+
+# evaluation gate (V2.0)
+uv run python -m eva_evals.run --gate
 ```
 
-Posting the same Alibaba payload twice returns `{"duplicate": true}` the second time.
+### 5.4 Before using real data
 
-```mermaid
-flowchart LR
-  webhook[Channel adapter] --> dedupe[Dedupe and spam]
-  dedupe --> lang[Language and customer]
-  lang --> kb[Quote and certificate lookup]
-  kb --> draft[Draft in the target language]
-  draft --> guard[Twelve guard rules]
-  guard --> route[Review, escalate, or reject]
-```
+1. Put the real `products.csv`, `quotes.csv`, `certifications.csv`, and `glossary.csv` into `data/seeds/` — **not** into `_synthetic`.
+2. Prepare at least three desensitized real inquiries in `docs/inbound_samples/`.
+3. Confirm at least three salespeople will take part in human review.
+4. Work through the launch checklist in [`docs/实施计划.md`](docs/实施计划.md) §8.
 
-Before real use, put the real four CSV files in `data/seeds/` and add desensitized real inquiries. The synthetic eval fixtures are not a launch gate. See `docs/judge_calibration.md` and `docs/rollout_plan.md`.
+> **Placeholder-data mode**: automatic sending is forced off in code, reads log `[SYNTHETIC DATA]`, and drafts may only enter human review. **Never use this for a real quotation.**
 
 ---
 
-## Français
+## 6. Directory layout and data volumes
 
-Eva reçoit les demandes Alibaba, e-mail et WhatsApp, détecte la langue, retrouve les lignes fictives de produit, de prix et de certificat, rédige un brouillon dans la langue cible, puis applique douze règles de contrôle. Un prix, un nouveau client ou une alerte ne part jamais automatiquement.
-
-### Démarrage
-
-Python 3.11 ou 3.12, uv, Node.js 20 et Docker.
-
-```bash
-docker compose up -d
-cp .env.example .env
-uv sync
-uv run pytest -q
-uv run uvicorn apps.api.main:app --port 8000
+```
+eva/
+├── apps/
+│   ├── api/                  FastAPI: intake, review APIs, admin APIs
+│   └── console/              Next.js console: queue / dashboard / audit
+├── packages/
+│   ├── eva_core/
+│   │   ├── contracts/        Pydantic data contracts
+│   │   ├── channels/         Channel adapters: alibaba / email / whatsapp / webform
+│   │   ├── ingest/           Normalize, dedupe, spam triage
+│   │   ├── identity/         Language detection, customer matching, timezones
+│   │   ├── knowledge/        Retrieval, rerank, gap marking
+│   │   ├── agent/            State machine, nodes, prompts, generation, localize, route
+│   │   ├── guard/            Twelve guardrails, one function each
+│   │   ├── outbound/         Send, rate limit, time window
+│   │   ├── db/               Repository and schema
+│   │   ├── seeds/            Corpus loading and validation
+│   │   └── config.py         Single source of truth for parameters
+│   └── eva_evals/            Evaluation suite and gate
+├── data/
+│   ├── seeds/                Real four tables (`_synthetic` holds placeholders)
+│   ├── compliance/           Sanctions lists
+│   └── culture_profiles.yaml Culture profiles for 24 markets
+├── docs/
+│   ├── inbound_samples/      Desensitized inquiry samples
+│   ├── PRD.md                Product requirements and technical design
+│   ├── 实施计划.md            Implementation plan
+│   ├── API.md                Interface contract
+│   └── CONTRACT.md           Engineering contract
+├── scripts/
+│   └── check_docs_consistency.py  Documentation consistency checker
+└── evals/runs/               Evaluation run records
 ```
 
-Puis :
-
-```bash
-cd apps/console
-npm install
-npm run dev
-```
-
-Ouvrez `http://127.0.0.1:3000/review`. La file contient un e-mail allemand, une demande Alibaba en anglais et un WhatsApp en portugais du Brésil.
-
-```bash
-uv run python -m eva_core.agent.run --sample docs/inbound_samples/de_email.json
-```
-
-Le second envoi du même message Alibaba renvoie `{"duplicate": true}`. Avant un usage réel, placez les quatre CSV réels dans `data/seeds/`.
+**Data volumes**: `data/` (corpus, persisted on the host), Docker volumes (Postgres data, Redis persistence). Backup targets and restore procedure: [`docs/PRD.md`](docs/PRD.md) §12.
 
 ---
 
-## Español
+## 7. Configuration
 
-Eva recibe consultas de Alibaba, correo y WhatsApp, detecta el idioma, busca las filas ficticias de producto, precio y certificado, redacta en el idioma de destino y aplica doce reglas de control. Un precio, un cliente nuevo o cualquier alerta no se envía solo.
+The single source of truth is [`docs/PRD.md`](docs/PRD.md) §26. The ones you change most:
 
-### Puesta en marcha
+| Parameter | Default | Meaning |
+|---|---|---|
+| `auto_send_enabled` | false | Master switch for automatic sending; forced off in placeholder mode |
+| `auto_send_min_confidence` | 0.85 | Below this, the decision goes to a human |
+| `auto_send_whitelist_confidence` | 0.9 | White-list confidence floor for automatic sending |
+| `verified_languages` | 13 languages | Languages allowed to be auto-sent |
+| `prompt_version` | draft.j2@2026-12-02 | Prompt version stamp |
+| `synthetic_data` | true | Placeholder mode; forces automatic sending off |
+| `im_send_hour_start` / `end` | 8 / 20 | Instant-messaging send window in the customer's local time |
+| `guard_reject_max_retries` | 1 | Upper bound on regenerating after a guardrail hit |
+| `send_retry_max` | 3 | Send retry count |
 
-Python 3.11 o 3.12, uv, Node.js 20 y Docker.
+### 7.1 Service ports
 
-```bash
-docker compose up -d
-cp .env.example .env
-uv sync
-uv run pytest -q
-uv run uvicorn apps.api.main:app --port 8000
-```
+| Service | Port |
+|---|---|
+| API | 8000 |
+| Review console | 3000 |
+| Database | 5432 |
+| Cache | 6379 |
 
-Después:
+### 7.2 V2.0 target metrics
 
-```bash
-cd apps/console
-npm install
-npm run dev
-```
-
-Abra `http://127.0.0.1:3000/review`. Hay tres consultas de prueba: correo en alemán, Alibaba en inglés y WhatsApp en portugués de Brasil.
-
-```bash
-uv run python -m eva_core.agent.run --sample docs/inbound_samples/de_email.json
-```
-
-El segundo envío del mismo mensaje devuelve `{"duplicate": true}`. Antes del uso real, ponga los cuatro CSV reales en `data/seeds/`.
-
----
-
-## Português
-
-A Eva recebe consultas da Alibaba, e-mail e WhatsApp, detecta o idioma, busca as linhas fictícias de produto, preço e certificado, escreve o rascunho no idioma de destino e aplica doze regras de controle. Preço, cliente novo ou qualquer alerta não é enviado sozinho.
-
-### Como subir
-
-Python 3.11 ou 3.12, uv, Node.js 20 e Docker.
-
-```bash
-docker compose up -d
-cp .env.example .env
-uv sync
-uv run pytest -q
-uv run uvicorn apps.api.main:app --port 8000
-```
-
-Depois:
-
-```bash
-cd apps/console
-npm install
-npm run dev
-```
-
-Abra `http://127.0.0.1:3000/review`. A fila tem três consultas de teste: e-mail em alemão, Alibaba em inglês e WhatsApp em português do Brasil.
-
-```bash
-uv run python -m eva_core.agent.run --sample docs/inbound_samples/de_email.json
-```
-
-O segundo envio da mesma mensagem devolve `{"duplicate": true}`. Antes do uso real, coloque os quatro CSV reais em `data/seeds/`.
+| Metric | Target |
+|---|---|
+| First response time P50 | Under 3 minutes |
+| End-to-end draft production | P95 under 12 seconds |
+| Draft generation | P95 under 8 seconds |
+| Human edit rate | Under 30% |
+| Guardrail false pass | 0 (hard metric, one occurrence triggers rollback) |
+| Guardrail false block | Under 8% |
+| Language misdetection rate | Under 1% |
+| Spam detection precision | Above 95% |
 
 ---
 
-## العربية
+## 8. Operations manual
 
-<div dir="rtl">
+### 8.1 Salesperson
 
-إيفا تستقبل استفسارات علي بابا والبريد وواتساب، وتتعرف على اللغة، وتبحث في صفوف تجريبية للمنتج والسعر والشهادة، ثم تكتب مسودة بلغة العميل وتمررها على اثنتي عشرة قاعدة. أي سعر أو عميل جديد أو تنبيه لا يُرسل تلقائيا.
+| I want to | Do this |
+|---|---|
+| See today's inquiries | Open the review queue; tier A sorts to the top |
+| Judge whether a draft is usable | Read the three panels on the right: which quote row was cited, what is missing, which rule fired |
+| Edit a draft | Edit in place; the source text on the left stays put |
+| Accept and send | Press `A` or click the button — **one click sends, no confirmation dialog** |
+| Mark as spam | Press `X` and pick one of the fixed rejection reasons |
+| Move between inquiries | `J` for next, `K` for previous |
 
-### التشغيل
+### 8.2 Sales lead
 
-يلزم Python 3.11 أو 3.12 و uv و Node.js 20 و Docker.
+| I want to | Do this |
+|---|---|
+| See the overall picture | Dashboard; a metric showing "data unavailable" means collection failed, not zero |
+| Find where an inquiry is stuck | Drill down from any metric into the sample |
+| Propose a rule change | Submit a proposal; it goes through review and a version bump — rules are never edited live |
 
-```bash
-docker compose up -d
-cp .env.example .env
-uv sync
-uv run pytest -q
-uv run uvicorn apps.api.main:app --port 8000
-```
+### 8.3 Compliance
 
-ثم:
+| I want to | Do this |
+|---|---|
+| Look up guardrail hits | Audit page, filterable by time, rule, and inquiry |
+| Trace one hit | Open it to see the draft, the cited records, and the stripped sentences |
+| See what was already sent | Send log: time, recipient, which white-list conditions were met, confidence |
+| Stop automatic sending | Toggle the kill switch by global, language, country, or salesperson |
 
-```bash
-cd apps/console
-npm install
-npm run dev
-```
+### 8.4 Administrator
 
-افتح `http://127.0.0.1:3000/review`. الطابور فيه ثلاث رسائل تجريبية: بريد ألماني، واستفسار علي بابا بالإنجليزية، وواتساب بالبرتغالية البرازيلية.
-
-```bash
-uv run python -m eva_core.agent.run --sample docs/inbound_samples/de_email.json
-```
-
-الإرسال الثاني لنفس الرسالة يعيد `{"duplicate": true}`. قبل الاستخدام الحقيقي ضع ملفات CSV الأربعة الحقيقية في `data/seeds/`.
-
-</div>
+| I want to | Do this |
+|---|---|
+| Connect a channel | Channel bindings; credentials are stored as references and never echoed back |
+| Emergency stop | Kill switch; new inquiries move to human review within 30 seconds |
+| Roll back a prompt | Prompt version table supports rollback to any historical version |
+| Run the evaluation | Trigger it from the admin page; a failure blocks the merge |
 
 ---
 
-## Deutsch
+## 9. Troubleshooting
 
-Eva nimmt Alibaba-, E-Mail- und WhatsApp-Anfragen an, erkennt die Sprache, sucht die Platzhalterzeilen für Produkt, Preis und Zertifikat, schreibt den Entwurf in der Zielsprache und prüft zwölf Regeln. Ein Preis, ein Neukunde oder ein Treffer geht nicht automatisch hinaus.
+| Symptom | Likely cause | Action |
+|---|---|---|
+| No inquiries arrive | Signature failure, false idempotency hit, or expired channel credentials | Check intake rejections in the audit page; verify the channel binding |
+| The draft has no price | No quote row matched, or more than one matched | Read the gap field — **never fill in a price by hand**; either complete the quote table or ask the buyer |
+| The draft is in the wrong language | Language misdetection | Read the localize trace; if the error rate exceeds 1%, add feature words |
+| Drafts keep coming back for editing | Check the top three rejection reasons | Fix the number one reason — a rule or a corpus entry — instead of adding features |
+| Everything lands in human review | White-list too strict, or the kill switch is on | Check the switch state and confirm the language is in `verified_languages` |
+| Dashboard metrics all show zero | Collection failure | Missing metrics are labelled explicitly; a displayed 0 is always a real 0 |
+| All sends fail | Expired credentials, send window not open, or a dead-letter backlog | Check the dead-letter table; note that instant messaging only sends between 08:00 and 20:00 local time |
+| The evaluation suddenly goes red | Corpus import conflict or a rule change | Determine whether it is an assertion failure or a score drop — **never edit the evaluation set to turn it green** |
+| Data disappears after a restart | Still using the in-memory repository | V2.0 moves to Postgres; check whether the migration was applied |
 
-### Start
+**Triage order**: classify first (intake / generation / rules / routing / storage), then act. Guessing across layers wastes time.
 
-Python 3.11 oder 3.12, uv, Node.js 20 und Docker.
+---
+
+## 10. Security and permissions
+
+- Every endpoint denies by default; permissions are granted per role (see [`docs/API.md`](docs/API.md) §1.3).
+- Intake endpoints authenticate with channel signatures; the read-only auditor role cannot see draft bodies or customer PII, and the field set is trimmed server-side rather than hidden in the browser.
+- Secrets are injected from environment variables only — never stored, logged, or echoed in errors.
+- Customer emails are partially masked in logs; phone numbers keep only the last four digits.
+- Guardrails are fail-closed: **any rule exception is treated as a hit**, because over-blocking once is cheaper than letting one through.
+- If the kill-switch state cannot be read, it is treated as globally off. Missing a send beats sending something wrong.
+
+---
+
+## 11. Backup and recovery
+
+| Tier | Data | RTO | RPO | Method |
+|---|---|---|---|---|
+| L1 critical | Quotes, certifications, rule versions, prompt versions | 30 minutes | 15 minutes | Base backup plus WAL archiving |
+| L2 important | Inquiries, drafts, guardrail events, send log | 2 hours | 1 hour | Daily full backup plus WAL |
+| L3 ordinary | Feedback, few-shot pool, evaluation records | 8 hours | 24 hours | Daily full backup |
+
+> **Do not copy the database directory as a backup.** WAL and shared-buffer state will be inconsistent and the restore will be silently corrupt. Use the database's own backup tooling, and verify row counts and citation consistency after every restore.
+
+---
+
+## 12. Documentation map
+
+| Document | Read it when |
+|---|---|
+| [`docs/PRD.md`](docs/PRD.md) | You want to know why this exists, what it does, where it sits against competitors, and how it is accepted |
+| [`docs/实施计划.md`](docs/实施计划.md) | You want to know what to build first, the dependencies, how each gate is passed, and the launch checklist |
+| [`docs/API.md`](docs/API.md) | You are integrating against the service, or need the error codes and permission points |
+| [`docs/CONTRACT.md`](docs/CONTRACT.md) | **Before writing code** — dependency rules, invariants, test requirements, review checklist |
+| [`scripts/check_docs_consistency.py`](scripts/check_docs_consistency.py) | You changed a document and want to prove it still agrees with the others |
+
+---
+
+## 13. Current status
+
+### 13.1 Upgrade scope
+
+V2.0 covers **24 upgrades** over the baseline, in four tiers: 5 blocking, 8 capability, 8 engineering quality, and 3 capability extension. Every item has an owner and a phase. The full list with evidence is in [`docs/PRD.md`](docs/PRD.md) §5.1.
+
+### 13.2 Feature completeness
+
+| Module | Status | Notes |
+|---|---|---|
+| Channel intake | Partial | Alibaba wired up; email and WhatsApp land in phase M2 |
+| Extraction and retrieval | Partial | Model extraction is hardcoded; account tier and lead tier still conflated |
+| Generation | Skeleton | Currently a hardcoded template; V2.0 wires in the target-language model |
+| Guardrails | Mostly working | Twelve rules implemented and fail-closed; certification stripping coverage needs widening |
+| Localization | Partial | Eight-step framework exists; term translation and time-of-day greeting do not yet take effect |
+| Storage | In memory | V2.0 moves to Postgres |
+| Review console | Working | Queue and dashboard run; metrics still need to become real computations |
+| Evaluation | Skeleton | The current gate scores with constants; V2.0 rebuilds it as a three-layer suite |
+| Authorization | None | V2.0 adds the five-role permission model |
+
+### 13.3 Known limitations
+
+1. **Placeholder data**: every bundled row is fictional. Prices, certificate numbers, and certificate IDs are illustrative and must never be used for a real quotation.
+2. **Automatic sending is off by default**: this is a design decision, not a defect.
+3. **Evaluation scores are not a launch criterion**: synthetic and reverse-generated sets run optimistic against a real distribution. Reports carry that warning on the first screen.
+4. **Multi-turn context covers one thread only**: cross-thread customer history is not aggregated yet.
+5. **The read-only auditor role cannot see draft bodies**: this is intentional access control, not a bug.
+
+### 13.4 Out of scope
+
+Lead sourcing, proactive outreach, automated follow-up sequences, standalone sites and per-language URLs, quote approval flows, contracts and payments, currency conversion, automatic prompt optimization.
+
+---
+
+## 14. Open items
+
+Eight decisions still need input from outside this repository. Each one blocks a specific phase, and **no one — human or model — may fabricate these values**.
+
+| ID | Item | Needed from | Blocks |
+|---|---|---|---|
+| Q-01 | Real, desensitized quote, certification, product, and glossary tables | Business | M0 data migration and all evaluation |
+| Q-02 | At least three desensitized real inquiries across three languages | Business | The real-distribution segment of the evaluation suite |
+| Q-03 | Written confirmation from at least three salespeople | Business lead | Phase 1 rollout |
+| Q-04 | Channel credentials (Alibaba app key, mailbox IMAP, WhatsApp app secret) | IT | M2 channel integration |
+| Q-05 | Model service choice and monthly budget ceiling | Decision owner | Technical selection and the resource budget |
+| Q-06 | Alerting channel (WeCom or DingTalk webhook) | IT | FR-08 alerting |
+| Q-07 | Certificate number formats and check-digit rules | Compliance | FR-03.7 stripping logic |
+| Q-08 | Fields marked as unverified in the 24 market culture profiles | Business | M3 language enablement |
+
+---
+
+## 15. Contributing and verification
 
 ```bash
-docker compose up -d
-cp .env.example .env
 uv sync
-uv run pytest -q
-uv run uvicorn apps.api.main:app --port 8000
+uv run pytest -q                              # unit and contract tests
+python scripts/check_docs_consistency.py --root .   # documentation consistency
 ```
 
-Danach:
+The documentation checker runs four layers: reference existence, semantic alignment, numeric consistency, and section-number uniqueness. It is the same gate used on this repository's own document set.
 
-```bash
-cd apps/console
-npm install
-npm run dev
-```
+---
 
-Öffnen Sie `http://127.0.0.1:3000/review`. In der Warteschlange liegen drei Platzhalter: eine deutsche E-Mail, eine englische Alibaba-Anfrage und eine brasilianische WhatsApp-Nachricht.
+## 16. Languages
 
-```bash
-uv run python -m eva_core.agent.run --sample docs/inbound_samples/de_email.json
-```
+This README is the English master. Translations live in sibling files and stay in sync through the same consistency gate.
 
-Dieselbe Alibaba-Nachricht ein zweites Mal liefert `{"duplicate": true}`. Vor dem echten Einsatz gehören die vier echten CSV-Dateien nach `data/seeds/`.
+<p align="center">
+  <a href="./README.md">English</a> ·
+  <a href="./README.zh-CN.md">简体中文</a> ·
+  <a href="./README.zh-TW.md">繁體中文</a> ·
+  <a href="./README.fr.md">Français</a> ·
+  <a href="./README.es.md">Español</a> ·
+  <a href="./README.pt-BR.md">Português (BR)</a> ·
+  <a href="./README.ar.md">العربية</a> ·
+  <a href="./README.de.md">Deutsch</a>
+</p>
+
+---
+
+## License
+
+MIT for the code and documentation in this repository. Bundled placeholder data is synthetic and carries no real commercial value.
