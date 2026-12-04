@@ -34,6 +34,7 @@ from eva_core.ingest.spam import assess_spam
 from eva_core.knowledge.rerank import rerank
 from eva_core.knowledge.retrieve import retrieve
 from eva_core.logging import get_logger
+from eva_core.security.sanitize import safe_display_name
 
 log = get_logger("eva.agent")
 UTC = ZoneInfo("UTC")
@@ -67,8 +68,20 @@ def classify_intent(state: dict[str, object]) -> dict[str, object]:
             guess = intent
             break
     deps = DEPS.get()
-    result = deps.llm.complete_json(task="classify_intent", payload={"intent_guess": guess.value, "message_id": message.message_id})
-    return {"intent": Intent(str(result["intent"]))}
+    degraded: list[str] = []
+    try:
+        result = deps.llm.complete_json(
+            task="classify_intent",
+            payload={"intent_guess": guess.value, "message_id": message.message_id},
+        )
+        intent = Intent(str(result["intent"]))
+    except Exception as exc:
+        # 模型超时、超报或返回非法结构都不能让整条链路崩。
+        # 退回规则判定并打降级标记，降级件一律转人工，不自动发送。
+        log.warning("意图分类降级为规则判定", error=type(exc).__name__)
+        intent = guess
+        degraded.append("degraded:intent_classify")
+    return {"intent": intent, "degraded": degraded}
 
 
 def score_lead(state: dict[str, object]) -> dict[str, object]:
@@ -158,7 +171,12 @@ def retrieve_node(state: dict[str, object]) -> dict[str, object]:
         found.few_shot_note = f"few_shot_missing:{state['language']}"
     citations = rerank(message.body_text, found.citations)
     found.citations = citations
-    deps.llm.complete_json(task="rerank", payload={"ids": [item.source_id for item in citations]})
+    try:
+        # 这一步的返回值当前没有参与决策（排序仍由规则完成），
+        # 模型不可用时保持规则排序即可，不因此判定整条链路降级。
+        deps.llm.complete_json(task="rerank", payload={"ids": [item.source_id for item in citations]})
+    except Exception as exc:
+        log.warning("重排模型调用失败，沿用规则排序", error=type(exc).__name__)
     return {"retrieval": found}
 
 
@@ -203,7 +221,8 @@ def draft(state: dict[str, object]) -> dict[str, object]:
         "hs_code": found.hs_code,
         "specs": found.specs,
         "certs": found.certs,
-        "given_name": message.sender.name.split()[0],
+        # 买家姓名是客户可控字段，净化后才允许进草稿
+        "given_name": safe_display_name(message.sender.name),
     }
     env = Environment(
         loader=FileSystemLoader(str(_prompt_dir())),
@@ -231,6 +250,14 @@ def localize_node(state: dict[str, object]) -> dict[str, object]:
     message = _message(state)
     customer = _customer(state)
     profile = deps.profiles.get(customer.country_code, {})
+    degraded: list[str] = []
+    try:
+        now = deps.clock()
+    except Exception as exc:
+        # 时钟不可用时退回系统时间，并打降级标记，避免整条链路崩掉
+        log.warning("时钟不可用，退回系统时间", error=type(exc).__name__)
+        now = datetime.now(UTC)
+        degraded.append("degraded:clock")
     text, draft_html, trace, extra_missing = localize(
         str(state["draft_text"]),
         language=str(state["language"]),
@@ -239,18 +266,28 @@ def localize_node(state: dict[str, object]) -> dict[str, object]:
         glossary=deps.bundle.glossary,
         sender_name=message.sender.name,
         timezone_name=customer.timezone,
-        now=deps.clock(),
+        now=now,
         channel=message.channel.value,
         slots=state["slots"],
         customer_message=message.body_text,
     )
-    return {"draft_text": text, "draft_html": draft_html, "localize_trace": trace, "extra_missing": extra_missing}
+    return {
+        "draft_text": text,
+        "draft_html": draft_html,
+        "localize_trace": trace,
+        "extra_missing": extra_missing,
+        "degraded": degraded,
+    }
 
 
 def guard_node(state: dict[str, object]) -> dict[str, object]:
     flags, draft, draft_html = _guard_once(state, str(state["draft_text"]))
     if any(flag in {"G1_price_trace", "G7_language"} for flag in flags):
         flags, draft, draft_html = _guard_once(state, draft)
+    # 降级标记并进红线命中：降级件一律转人工，不允许自动发送
+    for item in state.get("degraded") or []:
+        if item not in flags:
+            flags.append(str(item))
     return {"risk_flags": flags, "draft_text": draft, "draft_html": draft_html}
 
 
@@ -323,6 +360,7 @@ def persist(state: dict[str, object]) -> dict[str, object]:
 def _guard_once(state: dict[str, object], draft: str) -> tuple[list[str], str, str | None]:
     deps = DEPS.get()
     customer = _customer(state)
+    message = _message(state)
     found = state["retrieval"]
     quotes = {rule.id: rule for rule in deps.bundle.quotes}
     ctx = GuardContext(
@@ -340,6 +378,12 @@ def _guard_once(state: dict[str, object], draft: str) -> tuple[list[str], str, s
         sanctions_countries=set(deps.sanctions.get("countries", [])),
         hs_code=found.hs_code,
         dual_use_prefixes=list(deps.sanctions.get("dual_use_hs_prefixes", [])),
+        # 客户可控字段一并送进红线，姓名和公司名里藏指令同样要拦
+        customer_fields=[
+            message.sender.name,
+            message.sender.company or "",
+            message.subject or "",
+        ],
     )
     results = run_all(ctx)
     flags = failed_flags(results)

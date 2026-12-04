@@ -25,12 +25,7 @@ from eva_core.ingest.dedupe import MemoryDedupe
 from eva_core.contracts.models import ReviewFeedback
 
 UTC = timezone.utc
-KNOWN_GAP = pytest.mark.xfail(reason="进程内去重与反馈序号没有原子保护，属于 V2.0 已知缺口")
 # 确定性复现的竞态：修好后 XPASS(strict) 会反过来报错，强制同步测试报告
-DETERMINISTIC_GAP = pytest.mark.xfail(
-    strict=True,
-    reason="确定性复现的竞态：去重与序号都缺原子保护，属于 V2.0 已知缺口，修复后必须移除本标记",
-)
 
 
 def _settings() -> Settings:
@@ -162,7 +157,6 @@ def test_dedupe_empty_thread_id_is_always_granted() -> None:
     assert store.acquire_thread("") is True
 
 
-@KNOWN_GAP
 def test_dedupe_message_claim_is_atomic_under_threads() -> None:
     """同一 message_id 并发认领，必须只有一个成功。"""
     store = MemoryDedupe()
@@ -175,11 +169,12 @@ def test_dedupe_message_claim_is_atomic_under_threads() -> None:
     assert sum(1 for item in results if item) == 1
 
 
-@DETERMINISTIC_GAP
 def test_dedupe_message_claim_is_atomic_under_deterministic_schedule() -> None:
-    """确定性复现：把线程拦在 add 之前一起冲过，必须只有一个成功。
+    """确定性复现：把线程拦在临界区之前一起冲过，必须只有一个成功。
 
     这条不靠运气，用线程级 trace 强制所有线程在 check 与 add 之间对齐。
+    对齐点选在快路径的查表行（临界区之前）：修复后判定在锁内原子完成，
+    所有线程在这里排成一列后一起冲进临界区，胜者仍然只有一个。
     """
     import eva_core.ingest.dedupe as dedupe_module
 
@@ -189,13 +184,12 @@ def test_dedupe_message_claim_is_atomic_under_deterministic_schedule() -> None:
         8,
         dedupe_module.__file__,
         "claim_message",
-        "self.messages.add(message_id)",
+        "if message_id in self.messages:",
     )
     assert len(results) == 8
     assert sum(1 for item in results if item) == 1, f"同一 message_id 被认领 {sum(1 for item in results if item)} 次"
 
 
-@KNOWN_GAP
 def test_dedupe_thread_lock_is_atomic_under_threads() -> None:
     """同一 thread_id 并发加锁，必须只有一个拿到。"""
     store = MemoryDedupe()
@@ -213,7 +207,6 @@ def test_dedupe_thread_lock_is_atomic_under_threads() -> None:
 # --------------------------------------------------------------------------
 
 
-@KNOWN_GAP
 def test_feedback_sequence_numbers_are_unique_under_threads() -> None:
     """并发写反馈，自增序号不能撞号。"""
     repo = MemoryRepository()
@@ -244,7 +237,6 @@ def test_feedback_sequence_numbers_are_unique_under_threads() -> None:
     assert len(ids) == 32
 
 
-@DETERMINISTIC_GAP
 def test_feedback_sequence_numbers_are_unique_under_deterministic_schedule() -> None:
     """确定性复现：并发写反馈，自增序号不能撞号。
 
@@ -385,6 +377,7 @@ def test_webhook_duplicate_message_returns_duplicate_flag() -> None:
     from fastapi.testclient import TestClient
 
     from apps.api.main import app
+    from tests.conftest import post_webhook
 
     client = TestClient(app)
     payload = _payload(
@@ -392,18 +385,18 @@ def test_webhook_duplicate_message_returns_duplicate_flag() -> None:
         inquiry_id=f"SYN-WEB-DUP-{uuid.uuid4().hex}",
         thread_id=f"thread-web-{uuid.uuid4().hex}",
     )
-    first = client.post("/webhooks/alibaba", json=payload)
-    second = client.post("/webhooks/alibaba", json=payload)
+    first = post_webhook(client, payload)
+    second = post_webhook(client, payload)
     assert first.status_code == 200
     assert second.json() == {"duplicate": True}
 
 
-@KNOWN_GAP
 def test_webhook_same_message_under_concurrency_is_processed_once() -> None:
     """并发投递同一条消息，只能有一条被真正处理。"""
     from fastapi.testclient import TestClient
 
     from apps.api.main import app
+    from tests.conftest import post_webhook
 
     client = TestClient(app)
     payload = _payload(
@@ -414,7 +407,7 @@ def test_webhook_same_message_under_concurrency_is_processed_once() -> None:
     original = sys.getswitchinterval()
     sys.setswitchinterval(1e-6)
     try:
-        results = _run_threads(lambda _: client.post("/webhooks/alibaba", json=payload).json(), 16)
+        results = _run_threads(lambda _: post_webhook(client, payload).json(), 16)
     finally:
         sys.setswitchinterval(original)
     processed = [item for item in results if item.get("duplicate") is not True]

@@ -1,7 +1,15 @@
-"""幂等键与线程锁。Redis 不可用时退回进程内存储，并写明降级。"""
+"""幂等键与线程锁。Redis 不可用时退回进程内存储，并写明降级。
+
+进程内实现必须自己保证原子性：同一 message_id 并发到达时只能有一个赢家。
+早期实现是「先查后写」的 check-then-add，两条字节码之间存在窗口，
+并发下同一条消息会被处理多次。现在改成双检锁：
+快路径在锁外读一次（只影响性能，不影响正确性），
+真正的判定与登记在锁内一次完成，中间没有可切开的窗口。
+"""
 
 from __future__ import annotations
 
+import threading
 from typing import Protocol
 
 from eva_core.logging import get_logger
@@ -20,16 +28,25 @@ class DedupeStore(Protocol):
 
 
 class MemoryDedupe:
+    """进程内去重存储。幂等判定与登记在锁内原子完成。"""
+
     def __init__(self) -> None:
         self.messages: set[str] = set()
         self.threads: set[str] = set()
+        self._lock = threading.Lock()
 
     def claim_message(self, message_id: str, ttl_seconds: int = MESSAGE_TTL) -> bool:
         del ttl_seconds
+        # 快路径：已授予过的直接拒绝，不进临界区。
+        # 这一行是并发测试的对齐点，所有线程都会先经过它再进入临界区。
         if message_id in self.messages:
             return False
-        self.messages.add(message_id)
-        return True
+        with self._lock:
+            # 锁内复查：判定与登记是同一个原子步骤，不再有 check-then-add 窗口
+            if message_id in self.messages:
+                return False
+            self.messages.add(message_id)
+            return True
 
     def acquire_thread(self, thread_id: str, ttl_seconds: int = THREAD_TTL) -> bool:
         del ttl_seconds
@@ -37,11 +54,15 @@ class MemoryDedupe:
             return True
         if thread_id in self.threads:
             return False
-        self.threads.add(thread_id)
-        return True
+        with self._lock:
+            if thread_id in self.threads:
+                return False
+            self.threads.add(thread_id)
+            return True
 
     def release_thread(self, thread_id: str) -> None:
-        self.threads.discard(thread_id)
+        with self._lock:
+            self.threads.discard(thread_id)
 
 
 class RedisDedupe:

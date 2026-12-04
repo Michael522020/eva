@@ -1,27 +1,51 @@
-"""Webhook、人审队列、看板和紧急停止。"""
+"""Webhook、人审队列、看板和紧急停止。
+
+鉴权分两套，按 `docs/CONTRACT.md` §8 分开，不混用：
+- 接入端点 `/webhooks/*` 用渠道签名（A-02），不查账号。
+- 业务端点 `/api/*` 用 Bearer 凭据 + 权限点（A-01），默认拒绝。
+
+错误口径：载荷不合法一律 4xx（400/413/422），不把 500 抛给外部；
+鉴权失败一律留审计，越权用 403 而不是 404（A-07）。
+"""
 
 from __future__ import annotations
 
 import json
+from collections.abc import Awaitable, Callable
 from datetime import datetime
 from difflib import unified_diff
-from pathlib import Path
+from typing import Annotated
 from zoneinfo import ZoneInfo
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
+from fastapi.responses import JSONResponse, Response
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from eva_core.agent.run import load_sample
 from eva_core.agent.runtime import make_deps, run_message
 from eva_core.channels.alibaba import AlibabaAdapter
 from eva_core.config import load_settings
-from eva_core.contracts.models import ReviewFeedback
+from eva_core.contracts.models import Action, ReviewFeedback
 from eva_core.ingest.dedupe import build_dedupe
-from eva_core.logging import configure_logging
+from eva_core.logging import configure_logging, get_logger
+from eva_core.security.auth import (
+    AuthError,
+    Permission,
+    Principal,
+    Role,
+    authenticate,
+    require_permission,
+)
 from eva_core.seeds.load import repo_root
 
 UTC = ZoneInfo("UTC")
+log = get_logger("eva.api")
+# 单条询盘正文上限。超过直接 413，不让大包把内存打满。
+MAX_BODY_BYTES = 1024 * 1024
+# 打回理由缺省值。固定枚举里的「其他」，保证反馈分布仍然可统计。
+DEFAULT_REJECT_REASON = "其他"
+
 configure_logging()
 settings = load_settings()
 deps = make_deps(settings)
@@ -50,6 +74,41 @@ class KillBody(BaseModel):
     sales: str | None = None
 
 
+class ArchiveBody(BaseModel):
+    tier: str = "D"
+
+
+class WebhookPayload(BaseModel):
+    """阿里国际站载荷。字段缺失或类型不对一律 422，不进业务链路。"""
+
+    model_config = ConfigDict(extra="allow")
+
+    inquiry_id: str = Field(min_length=1)
+    content: str = Field(min_length=1)
+    thread_id: str | None = None
+    sent_time: str | None = None
+    buyer_name: str | None = None
+    buyer_email: str | None = None
+    buyer_company: str | None = None
+    buyer_country: str | None = None
+    buyer_phone: str | None = None
+    subject: str | None = None
+    synthetic: bool = False
+
+    @model_validator(mode="before")
+    @classmethod
+    def _alias(cls, data: object) -> object:
+        """兼容 message_id / body 两个历史别名。"""
+        if not isinstance(data, dict):
+            return data
+        payload = dict(data)
+        if not payload.get("inquiry_id") and payload.get("message_id"):
+            payload["inquiry_id"] = payload["message_id"]
+        if not payload.get("content") and payload.get("body"):
+            payload["content"] = payload["body"]
+        return payload
+
+
 @app.on_event("startup")
 def preload_samples() -> None:
     sample_dir = repo_root() / "docs" / "inbound_samples"
@@ -62,6 +121,69 @@ def preload_samples() -> None:
         run_message(message, deps)
 
 
+@app.middleware("http")
+async def reject_oversized_body(
+    request: Request,
+    call_next: Callable[[Request], Awaitable[Response]],
+) -> Response:
+    """正文超限直接 413。先看 Content-Length，避免把大包读进内存。"""
+    raw_length = request.headers.get("content-length")
+    if raw_length and raw_length.isdigit() and int(raw_length) > MAX_BODY_BYTES:
+        return JSONResponse(status_code=413, content={"detail": "请求体过大"})
+    return await call_next(request)
+
+
+@app.exception_handler(Exception)
+async def unhandled_error(request: Request, exc: Exception) -> JSONResponse:
+    """兜底异常处理：只回通用文案，堆栈进日志不进响应体。"""
+    log.error("接口内部异常", path=request.url.path, error=type(exc).__name__)
+    return JSONResponse(status_code=500, content={"detail": "内部错误"})
+
+
+def _audit(
+    request: Request,
+    principal: Principal | None,
+    permission: Permission,
+    status: int,
+    detail: str,
+) -> None:
+    """鉴权失败也要留痕：谁、何时、想干什么、被拒了。"""
+    entry = {
+        "at": datetime.now(UTC).isoformat(),
+        "subject": principal.subject if principal else "anonymous",
+        "role": principal.role.value if principal else "",
+        "method": request.method,
+        "path": request.url.path,
+        "permission": permission.value,
+        "status": status,
+        "detail": detail,
+    }
+    deps.repo.record_access(entry)
+    log.warning("接口访问被拒绝", **entry)
+
+
+def _principal(permission: Permission) -> Callable[..., Principal]:
+    """生成权限依赖：先验凭据，再查权限点。默认拒绝，没有例外分支。"""
+
+    def dependency(
+        request: Request,
+        authorization: Annotated[str | None, Header()] = None,
+    ) -> Principal:
+        try:
+            principal = authenticate(authorization, settings.eva_api_tokens)
+        except AuthError as exc:
+            _audit(request, None, permission, exc.status_code, exc.message)
+            raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+        try:
+            require_permission(principal, permission)
+        except AuthError as exc:
+            _audit(request, principal, permission, exc.status_code, exc.message)
+            raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+        return principal
+
+    return dependency
+
+
 @app.get("/healthz")
 def healthz() -> dict[str, object]:
     return {
@@ -72,13 +194,16 @@ def healthz() -> dict[str, object]:
 
 
 @app.post("/webhooks/alibaba")
-async def alibaba_webhook(request: Request) -> dict[str, object]:
+async def alibaba_webhook(request: Request, payload: WebhookPayload) -> dict[str, object]:
+    """接入端点：验签用渠道密钥，不查账号（A-02）。"""
     raw = await request.body()
+    if len(raw) > MAX_BODY_BYTES:
+        raise HTTPException(status_code=413, detail="请求体过大")
     adapter = AlibabaAdapter(settings)
-    if not adapter.verify_signature(raw, request.headers.get("x-signature")):
+    signature = request.headers.get("x-signature") or request.headers.get("x-alibaba-signature")
+    if not adapter.verify_signature(raw, signature):
         raise HTTPException(status_code=401, detail="签名无效")
-    payload = json.loads(raw)
-    message = adapter.parse(payload)
+    message = adapter.parse(payload.model_dump(mode="json"))
     if not app.state.dedupe.claim_message(message.message_id):
         return {"duplicate": True}
     thread = message.channel_thread_id or ""
@@ -86,6 +211,9 @@ async def alibaba_webhook(request: Request) -> dict[str, object]:
         return {"duplicate": True}
     try:
         decision = run_message(message, deps)
+    except Exception as exc:
+        log.error("询盘处理失败", message_id=message.message_id, error=type(exc).__name__)
+        raise HTTPException(status_code=500, detail="处理失败") from exc
     finally:
         if thread:
             app.state.dedupe.release_thread(thread)
@@ -93,7 +221,7 @@ async def alibaba_webhook(request: Request) -> dict[str, object]:
 
 
 @app.get("/api/review/queue")
-def review_queue() -> dict[str, object]:
+def review_queue(principal: Principal = Depends(_principal(Permission.review_read))) -> dict[str, object]:
     items = []
     for decision in deps.repo.decisions.values():
         message = deps.repo.messages.get(decision.message_id, {})
@@ -124,7 +252,10 @@ def review_queue() -> dict[str, object]:
 
 
 @app.get("/api/citations/{source_id:path}")
-def citation_detail(source_id: str) -> dict[str, object]:
+def citation_detail(
+    source_id: str,
+    principal: Principal = Depends(_principal(Permission.review_read)),
+) -> dict[str, object]:
     for rule in deps.bundle.quotes:
         if rule.id == source_id:
             return {"kind": "quote", "record": json.loads(rule.model_dump_json())}
@@ -141,7 +272,12 @@ def citation_detail(source_id: str) -> dict[str, object]:
 
 
 @app.post("/api/review/{message_id}/{action}")
-def review_action(message_id: str, action: str, body: ReviewBody) -> dict[str, object]:
+def review_action(
+    message_id: str,
+    action: str,
+    body: ReviewBody,
+    principal: Principal = Depends(_principal(Permission.review_write)),
+) -> dict[str, object]:
     allowed = {"accept", "edit", "regenerate", "escalate", "spam"}
     if action not in allowed:
         raise HTTPException(status_code=400, detail="不支持的动作")
@@ -154,37 +290,52 @@ def review_action(message_id: str, action: str, body: ReviewBody) -> dict[str, o
         diff = "\n".join(
             unified_diff(decision.draft_text.splitlines(), body.draft_final.splitlines(), lineterm="")
         )
-    item = deps.repo.add_feedback(
-        ReviewFeedback(
-            message_id=message_id,
-            reviewer=body.reviewer,
-            action=action,  # type: ignore[arg-type]
-            draft_original=decision.draft_text,
-            draft_final=final,
-            edit_diff=diff or None,
-            reject_reason=body.reject_reason,
-            language=decision.language,
-            intent=decision.intent.value if decision.intent else "price",
-            prompt_version=decision.prompt_version,
-            created_at=datetime.now(UTC),
+    reason = body.reject_reason
+    if action in {"escalate", "spam"} and not reason:
+        reason = DEFAULT_REJECT_REASON
+    try:
+        item = deps.repo.add_feedback(
+            ReviewFeedback(
+                message_id=message_id,
+                reviewer=body.reviewer,
+                action=action,  # type: ignore[arg-type]
+                draft_original=decision.draft_text,
+                draft_final=final,
+                edit_diff=diff or None,
+                reject_reason=reason,
+                language=decision.language,
+                intent=decision.intent.value if decision.intent else "price",
+                prompt_version=decision.prompt_version,
+                created_at=datetime.now(UTC),
+            )
         )
-    )
+    except ValidationError as exc:
+        raise HTTPException(status_code=400, detail="打回理由不在固定枚举内") from exc
     if action == "spam":
-        decision.action = decision.action
+        # 标记垃圾必须真的拦住：动作改成 reject，件留在队列里可审计
+        decision.action = Action.reject
+        decision.risk_flags = list(decision.risk_flags) + ["spam_marked"]
+        decision.reason = f"{decision.reason}；已标记为垃圾".strip("；")
     return {"ok": True, "feedback_id": item.id, "channel": "占位渠道，已写入本地记录，未连接真实邮箱"}
 
 
 @app.post("/api/review/archive-d")
-def archive_d() -> dict[str, int]:
-    count = 0
-    for decision in deps.repo.decisions.values():
-        if decision.tier and decision.tier.value == "D" and decision.action.value != "reject":
-            count += 1
-    return {"archived": count}
+def archive_d(
+    body: ArchiveBody | None = None,
+    principal: Principal = Depends(_principal(Permission.review_write)),
+) -> dict[str, int]:
+    """批量归档：真的把件移出队列，不是只统计一个数字。"""
+    tier = (body.tier if body else "D") or "D"
+    archived = 0
+    for message_id, decision in list(deps.repo.decisions.items()):
+        if decision.tier and decision.tier.value == tier and decision.action.value != "reject":
+            deps.repo.archive_decision(message_id, decision)
+            archived += 1
+    return {"archived": archived}
 
 
 @app.get("/api/dashboard")
-def dashboard() -> dict[str, object]:
+def dashboard(principal: Principal = Depends(_principal(Permission.dashboard_read))) -> dict[str, object]:
     feedback = deps.repo.feedback
     accepts = sum(1 for item in feedback if item.action == "accept")
     edits = sum(1 for item in feedback if item.action == "edit")
@@ -214,24 +365,28 @@ def dashboard() -> dict[str, object]:
 
 
 @app.get("/api/audit/guard-events")
-def audit() -> dict[str, object]:
-    return {
-        "items": [
-            {
-                "message_id": event.message_id,
-                "flag": event.flag,
-                "detail": event.detail,
-                "prompt_version": event.prompt_version,
-                "model": event.model,
-                "created_at": event.created_at.isoformat(),
-            }
-            for event in deps.repo.guard_events
-        ]
-    }
+def audit(principal: Principal = Depends(_principal(Permission.audit_read))) -> dict[str, object]:
+    items = []
+    for event in deps.repo.guard_events:
+        entry = {
+            "message_id": event.message_id,
+            "flag": event.flag,
+            "prompt_version": event.prompt_version,
+            "model": event.model,
+            "created_at": event.created_at.isoformat(),
+        }
+        # 只读审计角色看不到客户原文片段，字段由服务端裁剪（A-03）
+        if principal.role != Role.auditor:
+            entry["detail"] = event.detail
+        items.append(entry)
+    return {"items": items}
 
 
 @app.post("/api/admin/kill-switch")
-def kill_switch(body: KillBody) -> dict[str, object]:
+def kill_switch(
+    body: KillBody,
+    principal: Principal = Depends(_principal(Permission.admin_kill)),
+) -> dict[str, object]:
     switch = deps.kill_switch
     switch.global_off = body.enabled and not body.language and not body.country and not body.sales
     if body.language:
@@ -261,6 +416,6 @@ def kill_switch(body: KillBody) -> dict[str, object]:
 
 
 @app.get("/api/admin/kill-switch")
-def kill_switch_state() -> dict[str, object]:
+def kill_switch_state(principal: Principal = Depends(_principal(Permission.admin_kill))) -> dict[str, object]:
     switch = deps.kill_switch
     return {"global_off": switch.global_off, "languages": sorted(switch.languages), "countries": sorted(switch.countries)}

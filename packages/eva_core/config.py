@@ -25,9 +25,14 @@ class Settings(BaseSettings):
     auto_send_enabled: bool = False
     auto_send_min_confidence: float = 0.85
     synthetic_data: bool = True
-    allow_unsigned_webhooks: bool = True
+    # 接入端点默认必须验签。密钥没配时一律拒绝服务（fail-closed），
+    # 不允许「本地联调方便」把生产也一起放开。
+    allow_unsigned_webhooks: bool = False
     alibaba_webhook_secret: str = ""
     whatsapp_app_secret: str = ""
+    # 令牌到角色的映射，JSON 格式：{"<token>": "<role>"}。
+    # 只从环境变量注入（A-05）。不配置就是没人能通过业务接口，默认拒绝。
+    eva_api_tokens: dict[str, str] = {}
 
     langfuse_host: str = ""
     langfuse_public_key: str = ""

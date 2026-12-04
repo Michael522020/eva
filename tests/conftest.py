@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
+import os
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -17,6 +20,49 @@ from eva_core.seeds.load import load_seeds
 
 ROOT = Path(__file__).resolve().parents[1]
 UTC = ZoneInfo("UTC")
+
+# --------------------------------------------------------------------------
+# 测试凭据
+#
+# 服务在导入 apps.api.main 时就固化了配置，所以这些环境变量必须
+# 在任何测试模块导入服务之前写好。
+# --------------------------------------------------------------------------
+WEBHOOK_SECRET = "test-webhook-secret"
+API_TOKENS: dict[str, str] = {
+    "tok-sales": "sales_rep",
+    "tok-manager": "sales_manager",
+    "tok-compliance": "compliance",
+    "tok-admin": "admin",
+    "tok-auditor": "auditor",
+}
+os.environ["ALIBABA_WEBHOOK_SECRET"] = WEBHOOK_SECRET
+os.environ["EVA_API_TOKENS"] = json.dumps(API_TOKENS)
+os.environ["ALLOW_UNSIGNED_WEBHOOKS"] = "false"
+
+
+def sign_body(payload: dict) -> tuple[bytes, str]:
+    """按渠道密钥给载荷签名，返回 (请求体字节, 签名)。"""
+    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    signature = hmac.new(WEBHOOK_SECRET.encode("utf-8"), body, hashlib.sha256).hexdigest()
+    return body, signature
+
+
+def webhook_headers(body: bytes) -> dict[str, str]:
+    """给定请求体字节，返回带签名的请求头。"""
+    signature = hmac.new(WEBHOOK_SECRET.encode("utf-8"), body, hashlib.sha256).hexdigest()
+    return {"content-type": "application/json", "x-signature": signature}
+
+
+def post_webhook(client, payload: dict):
+    """带签名投递一条询盘。"""
+    body, _ = sign_body(payload)
+    return client.post("/webhooks/alibaba", content=body, headers=webhook_headers(body))
+
+
+def auth_headers(role: str = "sales_rep") -> dict[str, str]:
+    """取某个角色的 Bearer 凭据。"""
+    token = next(key for key, value in API_TOKENS.items() if value == role)
+    return {"authorization": f"Bearer {token}"}
 
 
 @pytest.fixture(scope="session")

@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 
 from eva_core.agent.phrasebook import expansion_lines
 from eva_core.contracts.models import GlossaryEntry
+from eva_core.security.sanitize import safe_display_name
 
 Trace = list[dict[str, str]]
 INCH_MM = Decimal("25.4")
@@ -198,9 +199,12 @@ def _dates(text: str, language: str, trace: Trace) -> str:
 
 
 def _address(text: str, address_form: str, sender_name: str, family_first: bool, trace: Trace) -> str:
-    parts = [part for part in sender_name.split() if part]
-    family = parts[0] if family_first and parts else (parts[-1] if parts else sender_name)
-    given = parts[-1] if family_first and len(parts) > 1 else (parts[0] if parts else sender_name)
+    # 买家姓名是客户填的，必须先净化再进草稿。净化不过就整段丢掉，
+    # 宁可退回通用称呼，也不能把客户原文当称呼发给客户。
+    safe_name = safe_display_name(sender_name)
+    parts = [part for part in safe_name.split() if part]
+    family = parts[0] if family_first and parts else (parts[-1] if parts else safe_name)
+    given = parts[-1] if family_first and len(parts) > 1 else (parts[0] if parts else safe_name)
     pronouns = {"Sie", "vous", "Lei", "usted", "Вы", "u", "Prezado(a)"}
     if address_form == "first_name":
         called = given
@@ -211,9 +215,9 @@ def _address(text: str, address_form: str, sender_name: str, family_first: bool,
     elif address_form:
         called = f"{address_form} {family}".strip()
     else:
-        called = sender_name
+        called = safe_name
     trace.append({"step": "address", "detail": called})
-    if text.startswith("Hello there"):
+    if given and text.startswith("Hello there"):
         text = text.replace("Hello there", f"Hello {given}", 1)
     return text
 

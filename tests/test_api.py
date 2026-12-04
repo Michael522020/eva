@@ -7,6 +7,7 @@ from eva_core.agent.feedback_loop import build_weekly_report
 from eva_core.contracts.models import ReviewFeedback
 from datetime import datetime
 from zoneinfo import ZoneInfo
+from tests.conftest import auth_headers, post_webhook
 
 UTC = ZoneInfo("UTC")
 
@@ -30,8 +31,8 @@ def test_health_and_duplicate_webhook() -> None:
         "subject": "Quotation",
         "content": "Hello, this is Alex Example from Example Imports LLC. Please quote model EVA-SYN-X200 for 2000 pcs, delivery in 30 days, FOB. We need the unit price and the MOQ. Thank you for the warehouse project details and the certificate question.",
     }
-    first = client.post("/webhooks/alibaba", json=payload)
-    second = client.post("/webhooks/alibaba", json=payload)
+    first = post_webhook(client, payload)
+    second = post_webhook(client, payload)
     assert first.status_code == 200
     body = first.json()
     assert body.get("duplicate") is not True
@@ -39,13 +40,32 @@ def test_health_and_duplicate_webhook() -> None:
     assert second.json() == {"duplicate": True}
 
 
+def test_unsigned_webhook_is_rejected() -> None:
+    """没有签名的接入请求必须被拒绝。"""
+    client = TestClient(app)
+    payload = {
+        "synthetic": True,
+        "inquiry_id": f"SYN-API-UNSIGNED-{uuid.uuid4().hex}",
+        "thread_id": f"thread-unsigned-{uuid.uuid4().hex}",
+        "sent_time": "2026-10-27T12:14:00Z",
+        "buyer_name": "Alex Example",
+        "buyer_email": "alex.api@example.com",
+        "buyer_company": "Example Imports LLC",
+        "buyer_country": "US",
+        "content": "Please quote model EVA-SYN-X200 for 2000 pcs, FOB.",
+    }
+    response = client.post("/webhooks/alibaba", json=payload)
+    assert response.status_code == 401
+
+
 def test_kill_switch() -> None:
     client = TestClient(app)
-    turned_on = client.post("/api/admin/kill-switch", json={"enabled": True})
+    headers = auth_headers("admin")
+    turned_on = client.post("/api/admin/kill-switch", json={"enabled": True}, headers=headers)
     assert turned_on.json()["global_off"] is True
-    state = client.get("/api/admin/kill-switch")
+    state = client.get("/api/admin/kill-switch", headers=headers)
     assert state.json()["global_off"] is True
-    client.post("/api/admin/kill-switch", json={"enabled": False})
+    client.post("/api/admin/kill-switch", json={"enabled": False}, headers=headers)
 
 
 def test_weekly_report_lists_top_reasons() -> None:

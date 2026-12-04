@@ -23,3 +23,6 @@ class GuardContext:
     sanctions_countries: set[str] = field(default_factory=set)
     hs_code: str | None = None
     dual_use_prefixes: list[str] = field(default_factory=list)
+    # 客户可控字段（姓名、公司名、标题）。它们同样会进提示词，
+    # 同样可能藏指令，红线必须一起扫，不能只扫正文。
+    customer_fields: list[str] = field(default_factory=list)

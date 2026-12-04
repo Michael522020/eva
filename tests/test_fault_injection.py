@@ -19,10 +19,6 @@ from eva_core.guard.run_all import failed_flags, run_all
 from eva_core.ingest.dedupe import build_dedupe
 
 UTC = timezone.utc
-KNOWN_GAP = pytest.mark.xfail(
-    strict=True,
-    reason="缺少重试/熔断/降级策略，属于 V2.0 已知缺口，修复后必须移除本标记",
-)
 
 
 def _settings() -> Settings:
@@ -81,11 +77,12 @@ def test_redis_unavailable_does_not_break_webhook() -> None:
     from fastapi.testclient import TestClient
 
     from apps.api.main import app
+    from tests.conftest import post_webhook
 
     client = TestClient(app)
-    response = client.post(
-        "/webhooks/alibaba",
-        json={
+    response = post_webhook(
+        client,
+        {
             "synthetic": True,
             "inquiry_id": f"SYN-NOREDIS-{uuid.uuid4().hex}",
             "thread_id": f"thread-noredis-{uuid.uuid4().hex}",
@@ -106,7 +103,6 @@ def test_redis_unavailable_does_not_break_webhook() -> None:
 # --------------------------------------------------------------------------
 
 
-@KNOWN_GAP
 def test_llm_timeout_does_not_produce_an_empty_reply() -> None:
     """模型超时应当走兜底模板，而不是把空草稿发出去。"""
     from eva_core.agent.llm import LLMClient
@@ -125,7 +121,6 @@ def test_llm_timeout_does_not_produce_an_empty_reply() -> None:
     assert decision.action.value != "auto_send"
 
 
-@KNOWN_GAP
 def test_llm_garbage_output_does_not_crash_the_graph() -> None:
     """模型返回非法 JSON 或缺字段时，不应把整条链路带崩。"""
     from eva_core.agent.llm import LLMClient
@@ -228,7 +223,6 @@ def test_expired_quote_is_not_used() -> None:
 # --------------------------------------------------------------------------
 
 
-@KNOWN_GAP
 def test_clock_failure_does_not_break_the_run() -> None:
     """时钟异常时也不能崩，至少要给出草稿并转人工。"""
     settings = _settings()

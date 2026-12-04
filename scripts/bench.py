@@ -311,7 +311,9 @@ def scenario_idempotency_race(trials: int, workers: int) -> dict:
         workers,
         source_file,
         "claim_message",
-        "self.messages.add(message_id)",
+        # 对齐点放在临界区之前的快路径查表行：所有线程在这里排成一列后
+        # 一起冲进锁，胜者仍然只有一个。锚点若落在锁内会互相等待，死锁。
+        "if message_id in self.messages:",
     )
     granted = sum(1 for item in results if item)
     duplicate_grants = granted - 1

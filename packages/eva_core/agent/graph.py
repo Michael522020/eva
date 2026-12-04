@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, TypedDict
+from typing import Annotated, Any, TypedDict
+from operator import add
 
 from langgraph.graph import END, StateGraph
 
@@ -58,6 +59,8 @@ class AgentState(TypedDict, total=False):
     localize_trace: list[dict[str, str]]
     extra_missing: list[str]
     risk_flags: list[str]
+    # 降级标记：多个节点都可能降级，用加法归并而不是互相覆盖
+    degraded: Annotated[list[str], add]
     action: Any
     confidence: float
     decision: Any
