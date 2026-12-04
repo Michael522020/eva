@@ -270,9 +270,13 @@ eva/
 │   ├── PRD.md                Product requirements and technical design
 │   ├── 实施计划.md            Implementation plan
 │   ├── API.md                Interface contract
-│   └── CONTRACT.md           Engineering contract
+│   ├── CONTRACT.md           Engineering contract
+│   ├── TEST_REPORT.md        Test report (scope, 161 cases, load results, defects, gates)
+│   └── RELEASE_NOTES_v2.0.md Release notes
 ├── scripts/
-│   └── check_docs_consistency.py  Documentation consistency checker
+│   ├── check_docs_consistency.py  Documentation consistency checker
+│   ├── bench.py              Load benchmark (six scenarios)
+│   └── run_test_suite.py     Four-layer test runner
 └── evals/runs/               Evaluation run records
 ```
 
@@ -410,6 +414,7 @@ La source unique de vérité est [`docs/PRD.md`](docs/PRD.md) §26. Voici ceux q
 | [`docs/实施计划.md`](docs/实施计划.md) | Vous voulez savoir quoi construire en premier, les dépendances, comment chaque jalon est franchi et la liste de contrôle du lancement |
 | [`docs/API.md`](docs/API.md) | Vous intégrez le service, ou vous avez besoin des codes d'erreur et des points de permission |
 | [`docs/CONTRACT.md`](docs/CONTRACT.md) | **Avant d'écrire du code** — règles de dépendance, invariants, exigences de test, liste de relecture |
+| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | Vous voulez le rapport de test complet : périmètre, méthode, 161 cas, résultats de charge, les 19 défauts et les portes de mise en production |
 | [`scripts/check_docs_consistency.py`](scripts/check_docs_consistency.py) | Vous avez modifié un document et voulez prouver qu'il est toujours cohérent avec les autres |
 
 ---
@@ -441,6 +446,7 @@ V2.0 couvre **24 améliorations** par rapport à la base, en quatre catégories 
 3. **Les scores d'évaluation ne sont pas un critère de lancement** : les jeux synthétiques et rétro-générés optimisent face à une distribution réelle. Les rapports portent cet avertissement sur le premier écran.
 4. **Le contexte multi-tour ne couvre qu'un seul fil** : l'historique client entre fils n'est pas encore agrégé.
 5. **Le rôle d'auditeur en lecture seule ne peut pas voir le corps des brouillons** : c'est un contrôle d'accès délibéré, pas un bogue.
+6. **Cette version n'a pas passé la porte de mise en production** : une exécution complète de 161 cas a révélé 5 défauts critiques (aucune authentification sur les API, vérification de signature webhook désactivée par défaut, deux courses conditionsnelles reproductibles de façon déterministe, et une table de motifs d'injection qui laisse passer toutes les tentatives de contournement). Le rapport complet est dans [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) ; traitez ce code comme une ossature, pas comme un service de production.
 
 ### 13.4 Hors périmètre
 
@@ -470,6 +476,8 @@ Huit décisions nécessitent encore des informations extérieures à ce dépôt.
 ```bash
 uv sync
 uv run pytest -q                              # unit and contract tests
+python scripts/run_test_suite.py             # four layers + load benchmark (about 3.5 min)
+python scripts/bench.py                       # load benchmark only
 python scripts/check_docs_consistency.py --root .   # documentation consistency
 ```
 

@@ -270,9 +270,13 @@ eva/
 │   ├── PRD.md                Product requirements and technical design
 │   ├── 实施计划.md            Implementation plan
 │   ├── API.md                Interface contract
-│   └── CONTRACT.md           Engineering contract
+│   ├── CONTRACT.md           Engineering contract
+│   ├── TEST_REPORT.md        Test report (scope, 161 cases, load results, defects, gates)
+│   └── RELEASE_NOTES_v2.0.md Release notes
 ├── scripts/
-│   └── check_docs_consistency.py  Documentation consistency checker
+│   ├── check_docs_consistency.py  Documentation consistency checker
+│   ├── bench.py              Load benchmark (six scenarios)
+│   └── run_test_suite.py     Four-layer test runner
 └── evals/runs/               Evaluation run records
 ```
 
@@ -410,6 +414,7 @@ Die einzige Quelle der Wahrheit ist [`docs/PRD.md`](docs/PRD.md) §26. Die am h�
 | [`docs/实施计划.md`](docs/实施计划.md) | Sie wissen wollen, was zuerst gebaut wird, welche Abhängigkeiten bestehen, wie jedes Gate bestanden wird und wie die Freigabe-Checkliste aussieht |
 | [`docs/API.md`](docs/API.md) | Sie gegen den Dienst integrieren oder die Fehlercodes und Berechtigungspunkte benötigen |
 | [`docs/CONTRACT.md`](docs/CONTRACT.md) | **Bevor Sie Code schreiben** — Abhängigkeitsregeln, Invarianten, Testanforderungen, Prüfcheckliste |
+| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | Sie wollen den vollständigen Testbericht: Umfang, Methode, 161 Fälle, Last-Ergebnisse, die 19 Defekte und die Freigabe-Gates |
 | [`scripts/check_docs_consistency.py`](scripts/check_docs_consistency.py) | Sie ein Dokument geändert haben und belegen wollen, dass es weiterhin mit den übrigen übereinstimmt |
 
 ---
@@ -441,6 +446,7 @@ V2.0 umfasst **24 Upgrades** gegenüber dem Ausgangsstand, verteilt auf vier Stu
 3. **Evaluierungs-Scores sind kein Freigabekriterium**: synthetische und rückwärts generierte Datensätze laufen gegenüber einer echten Verteilung zu optimistisch. Die Berichte tragen diesen Hinweis auf der ersten Seite.
 4. **Der Mehrdialog-Kontext umfasst nur einen Thread**: kundenhistorienübergreifende Verläufe werden noch nicht aggregiert.
 5. **Die schreibgeschützte Auditor-Rolle sieht keine Entwurftexte**: das ist eine bewusste Zugriffskontrolle, kein Fehler.
+6. **Diese Version hat das Freigabe-Gate nicht bestanden**: ein vollständiger Testlauf mit 161 Fällen deckte 5 kritische Defekte auf (keine Authentifizierung an den APIs, Webhook-Signaturprüfung standardmäßig aus, zwei deterministisch reproduzierbare Nebenläufigkeits-Rennen und eine Injektions-Mustertabelle, die jeden Umgehungsversuch durchlässt). Der vollständige Bericht steht in [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md); behandeln Sie diesen Code als Gerüst, nicht als Produktionsdienst.
 
 ### 13.4 Nicht im Umfang
 
@@ -470,6 +476,8 @@ Acht Entscheidungen benötigen weiterhin Eingaben von außerhalb dieses Reposito
 ```bash
 uv sync
 uv run pytest -q                              # unit and contract tests
+python scripts/run_test_suite.py             # four layers + load benchmark (about 3.5 min)
+python scripts/bench.py                       # load benchmark only
 python scripts/check_docs_consistency.py --root .   # documentation consistency
 ```
 

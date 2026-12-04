@@ -270,9 +270,13 @@ eva/
 │   ├── PRD.md                Product requirements and technical design
 │   ├── 实施计划.md            Implementation plan
 │   ├── API.md                Interface contract
-│   └── CONTRACT.md           Engineering contract
+│   ├── CONTRACT.md           Engineering contract
+│   ├── TEST_REPORT.md        Test report (scope, 161 cases, load results, defects, gates)
+│   └── RELEASE_NOTES_v2.0.md Release notes
 ├── scripts/
-│   └── check_docs_consistency.py  Documentation consistency checker
+│   ├── check_docs_consistency.py  Documentation consistency checker
+│   ├── bench.py              Load benchmark (six scenarios)
+│   └── run_test_suite.py     Four-layer test runner
 └── evals/runs/               Evaluation run records
 ```
 
@@ -410,6 +414,7 @@ La única fuente de verdad es [`docs/PRD.md`](docs/PRD.md) §26. Estos son los q
 | [`docs/实施计划.md`](docs/实施计划.md) | Quieras saber qué construir primero, las dependencias, cómo se supera cada hito y la lista de comprobación de lanzamiento |
 | [`docs/API.md`](docs/API.md) | Estás integrando con el servicio, o necesitas los códigos de error y los puntos de permiso |
 | [`docs/CONTRACT.md`](docs/CONTRACT.md) | **Antes de escribir código**: reglas de dependencias, invariantes, requisitos de pruebas y lista de revisión |
+| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | Quieres el informe de pruebas completo: alcance, método, 161 casos, resultados de carga, los 19 defectos y las puertas de salida a producción |
 | [`scripts/check_docs_consistency.py`](scripts/check_docs_consistency.py) | Hayas cambiado un documento y quieras demostrar que sigue coincidiendo con los demás |
 
 ---
@@ -441,6 +446,7 @@ V2.0 cubre **24 mejoras** sobre la base, en cuatro niveles: 5 bloqueantes, 8 de 
 3. **Las puntuaciones de evaluación no son un criterio de lanzamiento**: los conjuntos sintéticos y generados a la inversa son optimistas frente a una distribución real. Los informes llevan ese aviso en la primera pantalla.
 4. **El contexto de varios turnos cubre un solo hilo**: el historial del cliente entre hilos aún no se agrega.
 5. **El rol de auditor de solo lectura no puede ver el cuerpo de los borradores**: es un control de acceso intencionado, no un error.
+6. **Esta versión no pasó la puerta de salida a producción**: una ejecución completa de 161 casos reveló 5 defectos críticos (sin autenticación en la API, verificación de firma de webhook desactivada por defecto, dos carreras de concurrencia reproducibles de forma determinista y una tabla de patrones de inyección que deja pasar todos los intentos de elusión). El informe completo está en [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md); trata este código como un esqueleto, no como un servicio de producción.
 
 ### 13.4 Fuera de alcance
 
@@ -470,6 +476,8 @@ Ocho decisiones siguen necesitando información externa a este repositorio. Cada
 ```bash
 uv sync
 uv run pytest -q                              # unit and contract tests
+python scripts/run_test_suite.py             # four layers + load benchmark (about 3.5 min)
+python scripts/bench.py                       # load benchmark only
 python scripts/check_docs_consistency.py --root .   # documentation consistency
 ```
 

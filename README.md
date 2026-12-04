@@ -270,9 +270,13 @@ eva/
 │   ├── PRD.md                Product requirements and technical design
 │   ├── 实施计划.md            Implementation plan
 │   ├── API.md                Interface contract
-│   └── CONTRACT.md           Engineering contract
+│   ├── CONTRACT.md           Engineering contract
+│   ├── TEST_REPORT.md        Test report (scope, 161 cases, load results, defects, gates)
+│   └── RELEASE_NOTES_v2.0.md Release notes
 ├── scripts/
-│   └── check_docs_consistency.py  Documentation consistency checker
+│   ├── check_docs_consistency.py  Documentation consistency checker
+│   ├── bench.py              Load benchmark (six scenarios)
+│   └── run_test_suite.py     Four-layer test runner
 └── evals/runs/               Evaluation run records
 ```
 
@@ -410,6 +414,7 @@ The single source of truth is [`docs/PRD.md`](docs/PRD.md) §26. The ones you ch
 | [`docs/实施计划.md`](docs/实施计划.md) | You want to know what to build first, the dependencies, how each gate is passed, and the launch checklist |
 | [`docs/API.md`](docs/API.md) | You are integrating against the service, or need the error codes and permission points |
 | [`docs/CONTRACT.md`](docs/CONTRACT.md) | **Before writing code** — dependency rules, invariants, test requirements, review checklist |
+| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | You want the full test report: scope, method, 161 cases, load results, the 19 defects, and the go-live gates |
 | [`scripts/check_docs_consistency.py`](scripts/check_docs_consistency.py) | You changed a document and want to prove it still agrees with the others |
 
 ---
@@ -441,6 +446,7 @@ V2.0 covers **24 upgrades** over the baseline, in four tiers: 5 blocking, 8 capa
 3. **Evaluation scores are not a launch criterion**: synthetic and reverse-generated sets run optimistic against a real distribution. Reports carry that warning on the first screen.
 4. **Multi-turn context covers one thread only**: cross-thread customer history is not aggregated yet.
 5. **The read-only auditor role cannot see draft bodies**: this is intentional access control, not a bug.
+6. **This release did not pass the launch gate**: a full test run of 161 cases found 5 critical defects (no API authentication, webhook signature verification off by default, two reproducible concurrency races, and an injection pattern table that misses every bypass attempt). The full report is in [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md); treat the code as a skeleton, not a production service.
 
 ### 13.4 Out of scope
 
@@ -470,6 +476,8 @@ Eight decisions still need input from outside this repository. Each one blocks a
 ```bash
 uv sync
 uv run pytest -q                              # unit and contract tests
+python scripts/run_test_suite.py             # four layers + load benchmark (about 3.5 min)
+python scripts/bench.py                       # load benchmark only
 python scripts/check_docs_consistency.py --root .   # documentation consistency
 ```
 

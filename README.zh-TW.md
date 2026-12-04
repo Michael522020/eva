@@ -270,9 +270,13 @@ eva/
 │   ├── PRD.md                Product requirements and technical design
 │   ├── 实施计划.md            Implementation plan
 │   ├── API.md                Interface contract
-│   └── CONTRACT.md           Engineering contract
+│   ├── CONTRACT.md           Engineering contract
+│   ├── TEST_REPORT.md        Test report (scope, 161 cases, load results, defects, gates)
+│   └── RELEASE_NOTES_v2.0.md Release notes
 ├── scripts/
-│   └── check_docs_consistency.py  Documentation consistency checker
+│   ├── check_docs_consistency.py  Documentation consistency checker
+│   ├── bench.py              Load benchmark (six scenarios)
+│   └── run_test_suite.py     Four-layer test runner
 └── evals/runs/               Evaluation run records
 ```
 
@@ -410,6 +414,7 @@ eva/
 | [`docs/实施计划.md`](docs/实施计划.md) | 想知道先做哪一項、依賴關係、各道關卡如何通過，以及上線清單 |
 | [`docs/API.md`](docs/API.md) | 要對接服務，或需要錯誤碼與權限點 |
 | [`docs/CONTRACT.md`](docs/CONTRACT.md) | **動手寫程式之前**——依賴規則、不變量、測試要求與審核清單 |
+| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | 你想看完整測試報告：範圍、方法、161 條用例、壓測結果、19 項缺陷與放行 Gate |
 | [`scripts/check_docs_consistency.py`](scripts/check_docs_consistency.py) | 你改過某份文件，想證明它仍與其他文件一致 |
 
 ---
@@ -441,6 +446,7 @@ V2.0 相較基線共涵蓋 **24 項**升級，分為四類：5 項阻斷級、8 
 3. **評測分數不可作為上線依據**：合成集與反向生成集相對真實分布會偏樂觀。報告的第一頁會帶上這項警語。
 4. **多輪上下文僅涵蓋同一個會話**：跨會話的客戶歷史尚未聚合。
 5. **唯讀稽核角色看不到草稿本文**：這是刻意的存取控制，不是缺陷。
+6. **本版本未通過上線閘門**：161 條用例的全量測試發現 5 項嚴重缺陷（介面無驗證、Webhook 簽章預設關閉、兩處可確定性重現的並行競態、注入模式表對全部繞過用例漏過）。完整報告見 [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md)；請把這份程式碼當成骨架，而非正式服務。
 
 ### 13.4 不在範圍內
 
@@ -470,6 +476,8 @@ V2.0 相較基線共涵蓋 **24 項**升級，分為四類：5 項阻斷級、8 
 ```bash
 uv sync
 uv run pytest -q                              # unit and contract tests
+python scripts/run_test_suite.py             # four layers + load benchmark (about 3.5 min)
+python scripts/bench.py                       # load benchmark only
 python scripts/check_docs_consistency.py --root .   # documentation consistency
 ```
 

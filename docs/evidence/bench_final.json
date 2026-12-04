@@ -1,0 +1,180 @@
+{
+  "generated_at": "2026-12-04T11:21:47.130903+00:00",
+  "python": "3.12.14",
+  "platform": "win32",
+  "cpu_count": 16,
+  "rounds": 200,
+  "workers": 16,
+  "cold_start": {
+    "scenario": "S1_cold_start",
+    "note": "build_graph 每条消息都会重新编译一次，第二次耗时即为单次编译开销",
+    "timings_ms": {
+      "eva_core.config": 398.93,
+      "eva_core.agent.runtime": 1691.52,
+      "eva_core.agent.graph": 0.0,
+      "build_graph_first": 4.97,
+      "build_graph_cached_none": 5.28,
+      "detect_language_first": 14.55,
+      "detect_language_avg_10": 0.64
+    },
+    "wall_seconds_total": 2.122
+  },
+  "steady_state": {
+    "scenario": "S2_steady_state",
+    "rounds": 200,
+    "wall_seconds": 4.244,
+    "throughput_per_minute": 2827.31,
+    "latency": {
+      "count": 200,
+      "min_ms": 11.82,
+      "p50_ms": 18.74,
+      "p95_ms": 39.2,
+      "p99_ms": 40.85,
+      "max_ms": 42.31,
+      "mean_ms": 21.15
+    },
+    "actions": {
+      "review": 200
+    },
+    "wall_seconds_total": 4.299
+  },
+  "burst": {
+    "scenario": "S3_burst",
+    "rounds": 200,
+    "workers": 16,
+    "completed": 200,
+    "errors": 0,
+    "error_samples": [],
+    "wall_seconds": 5.255,
+    "throughput_per_minute": 2283.71,
+    "latency": {
+      "count": 200,
+      "min_ms": 59.21,
+      "p50_ms": 383.45,
+      "p95_ms": 685.78,
+      "p99_ms": 735.69,
+      "max_ms": 821.31,
+      "mean_ms": 395.77
+    },
+    "decisions_in_repo": 200,
+    "wall_seconds_total": 5.29
+  },
+  "slow_consumer": {
+    "scenario": "S4_slow_consumer",
+    "rounds": 50,
+    "simulated_consumer_delay_ms": 5,
+    "wall_seconds": 3.755,
+    "throughput_per_minute": 798.97,
+    "traced_peak_mb": 1.66,
+    "traced_current_mb": 1.42,
+    "repo_decisions": 50,
+    "note": "消费端变慢时没有背压机制，队列会一直涨",
+    "wall_seconds_total": 3.789
+  },
+  "idempotency_race": {
+    "scenario": "S5_idempotency_race",
+    "deterministic": {
+      "workers": 16,
+      "grants": 16,
+      "duplicate_grants": 15,
+      "note": "确定性调度：所有线程在 add 之前同步后一起冲过"
+    },
+    "probabilistic": {
+      "trials": 200,
+      "workers_per_trial": 16,
+      "total_grants": 200,
+      "duplicate_grants": 0,
+      "duplicate_rate_pct": 0.0,
+      "note": "概率法：把线程切换间隔压到 1 微秒靠自然抢占撞窗口"
+    },
+    "impact": "同一 message_id 被认领多次 = 同一条询盘会被重复处理、重复回信",
+    "wall_seconds_total": 1.213
+  },
+  "feedback_sequence_race": {
+    "scenario": "S5b_feedback_sequence_race",
+    "workers": 16,
+    "ids": [
+      16,
+      16,
+      16,
+      16,
+      16,
+      16,
+      16,
+      16,
+      16,
+      16,
+      16,
+      16,
+      16,
+      16,
+      16,
+      16
+    ],
+    "unique_ids": 1,
+    "duplicate_ids": 15,
+    "note": "并发写反馈时自增序号会不会撞号，撞号会导致审计记录互相覆盖",
+    "wall_seconds_total": 0.009
+  },
+  "data_scale": {
+    "scenario": "S6_data_scale",
+    "target": 1000,
+    "final_current_mb": 12.78,
+    "final_peak_mb": 13.22,
+    "per_decision_kb": 13.1,
+    "checkpoints": [
+      {
+        "count": 100,
+        "current_mb": 2.28,
+        "peak_mb": 2.58
+      },
+      {
+        "count": 200,
+        "current_mb": 4.05,
+        "peak_mb": 4.29
+      },
+      {
+        "count": 300,
+        "current_mb": 5.18,
+        "peak_mb": 5.74
+      },
+      {
+        "count": 400,
+        "current_mb": 5.25,
+        "peak_mb": 6.85
+      },
+      {
+        "count": 500,
+        "current_mb": 7.02,
+        "peak_mb": 7.25
+      },
+      {
+        "count": 600,
+        "current_mb": 8.16,
+        "peak_mb": 8.79
+      },
+      {
+        "count": 700,
+        "current_mb": 9.88,
+        "peak_mb": 10.26
+      },
+      {
+        "count": 800,
+        "current_mb": 9.92,
+        "peak_mb": 10.62
+      },
+      {
+        "count": 900,
+        "current_mb": 11.08,
+        "peak_mb": 11.77
+      },
+      {
+        "count": 1000,
+        "current_mb": 12.78,
+        "peak_mb": 13.22
+      }
+    ],
+    "note": "MemoryRepository 全量常驻内存，没有分页或落库",
+    "wall_seconds_total": 217.537
+  }
+}

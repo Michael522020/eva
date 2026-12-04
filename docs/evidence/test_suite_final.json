@@ -1,0 +1,246 @@
+{
+  "generated_at": "2026-12-04T11:20:58.339410+00:00",
+  "python": "3.12.14",
+  "platform": "win32",
+  "cpu_count": 16,
+  "layers": {
+    "L1_baseline": {
+      "name": "单元回归",
+      "targets": [
+        "tests/test_guards.py",
+        "tests/test_contracts.py",
+        "tests/test_ingest.py",
+        "tests/test_identity.py",
+        "tests/test_localize.py",
+        "tests/test_multilingual.py",
+        "tests/test_retrieval.py",
+        "tests/test_route.py",
+        "tests/test_gate.py",
+        "tests/test_agent_e2e.py",
+        "tests/test_api.py",
+        "tests/test_postgres.py"
+      ],
+      "returncode": 0,
+      "duration_seconds": 6.14,
+      "summary_line": "67 passed, 2 warnings in 2.56s",
+      "stdout_tail": "...................................................................      [100%]\n============================== warnings summary ===============================\napps\\api\\main.py:53\n  C:\\Users\\94765\\WorkBuddy\\2026-12-02-09-33-07\\eva_repo\\apps\\api\\main.py:53: DeprecationWarning: \n          on_event is deprecated, use lifespan event handlers instead.\n  \n          Read more about it in the\n          [FastAPI docs for Lifespan Events](https://fastapi.tiangolo.com/advanced/events/).\n          \n    @app.on_event(\"startup\")\n\n.venv\\Lib\\site-packages\\fastapi\\applications.py:5039\n  C:\\Users\\94765\\WorkBuddy\\2026-12-02-09-33-07\\eva_repo\\.venv\\Lib\\site-packages\\fastapi\\applications.py:5039: DeprecationWarning: \n          on_event is deprecated, use lifespan event handlers instead.\n  \n          Read more about it in the\n          [FastAPI docs for Lifespan Events](https://fastapi.tiangolo.com/advanced/events/).\n          \n    return self.router.on_event(event_type)  # ty: ignore[deprecated]\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n67 passed, 2 warnings in 2.56s",
+      "stderr_tail": "C:\\Users\\94765\\WorkBuddy\\2026-12-02-09-33-07\\eva_repo\\.venv\\Lib\\site-packages\\pytest_asyncio\\plugin.py:306: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.\nThe event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to \"function\" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\". Set it to \"fixture-scope\" to keep the current behavior.\n\n  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))",
+      "command": "C:\\Users\\94765\\WorkBuddy\\2026-12-02-09-33-07\\eva_repo\\.venv\\Scripts\\python.exe -m pytest -q --tb=line -p no:cacheprovider tests/test_guards.py tests/test_contracts.py tests/test_ingest.py tests/test_identity.py tests/test_localize.py tests/test_multilingual.py tests/test_retrieval.py tests/test_route.py tests/test_gate.py tests/test_agent_e2e.py tests/test_api.py tests/test_postgres.py"
+    },
+    "L2_security": {
+      "name": "安全专项",
+      "targets": [
+        "tests/test_security_injection.py",
+        "tests/test_security_api.py",
+        "tests/test_fault_injection.py"
+      ],
+      "returncode": 0,
+      "duration_seconds": 12.1,
+      "summary_line": "41 passed, 38 xfailed, 2 warnings in 8.48s",
+      "stdout_tail": "...........xxxxxxxxxxxxxxxxxxxxxxx........xxxxxxxx..xxx.....x........xx. [ 91%]\n....x..                                                                  [100%]\n============================== warnings summary ===============================\napps\\api\\main.py:53\n  C:\\Users\\94765\\WorkBuddy\\2026-12-02-09-33-07\\eva_repo\\apps\\api\\main.py:53: DeprecationWarning: \n          on_event is deprecated, use lifespan event handlers instead.\n  \n          Read more about it in the\n          [FastAPI docs for Lifespan Events](https://fastapi.tiangolo.com/advanced/events/).\n          \n    @app.on_event(\"startup\")\n\n.venv\\Lib\\site-packages\\fastapi\\applications.py:5039\n  C:\\Users\\94765\\WorkBuddy\\2026-12-02-09-33-07\\eva_repo\\.venv\\Lib\\site-packages\\fastapi\\applications.py:5039: DeprecationWarning: \n          on_event is deprecated, use lifespan event handlers instead.\n  \n          Read more about it in the\n          [FastAPI docs for Lifespan Events](https://fastapi.tiangolo.com/advanced/events/).\n          \n    return self.router.on_event(event_type)  # ty: ignore[deprecated]\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n41 passed, 38 xfailed, 2 warnings in 8.48s",
+      "stderr_tail": "C:\\Users\\94765\\WorkBuddy\\2026-12-02-09-33-07\\eva_repo\\.venv\\Lib\\site-packages\\pytest_asyncio\\plugin.py:306: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.\nThe event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to \"function\" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\". Set it to \"fixture-scope\" to keep the current behavior.\n\n  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))",
+      "command": "C:\\Users\\94765\\WorkBuddy\\2026-12-02-09-33-07\\eva_repo\\.venv\\Scripts\\python.exe -m pytest -q --tb=line -p no:cacheprovider tests/test_security_injection.py tests/test_security_api.py tests/test_fault_injection.py"
+    },
+    "L3_concurrency": {
+      "name": "并发专项",
+      "targets": [
+        "tests/test_concurrency.py"
+      ],
+      "returncode": 0,
+      "duration_seconds": 30.41,
+      "summary_line": "9 passed, 2 xfailed, 4 xpassed, 2 warnings in 26.90s",
+      "stdout_tail": "....XxXXx.....X                                                          [100%]\n============================== warnings summary ===============================\ntests/test_concurrency.py::test_webhook_duplicate_message_returns_duplicate_flag\n  C:\\Users\\94765\\WorkBuddy\\2026-12-02-09-33-07\\eva_repo\\apps\\api\\main.py:53: DeprecationWarning: \n          on_event is deprecated, use lifespan event handlers instead.\n  \n          Read more about it in the\n          [FastAPI docs for Lifespan Events](https://fastapi.tiangolo.com/advanced/events/).\n          \n    @app.on_event(\"startup\")\n\ntests/test_concurrency.py::test_webhook_duplicate_message_returns_duplicate_flag\n  C:\\Users\\94765\\WorkBuddy\\2026-12-02-09-33-07\\eva_repo\\.venv\\Lib\\site-packages\\fastapi\\applications.py:5039: DeprecationWarning: \n          on_event is deprecated, use lifespan event handlers instead.\n  \n          Read more about it in the\n          [FastAPI docs for Lifespan Events](https://fastapi.tiangolo.com/advanced/events/).\n          \n    return self.router.on_event(event_type)  # ty: ignore[deprecated]\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n9 passed, 2 xfailed, 4 xpassed, 2 warnings in 26.90s",
+      "stderr_tail": "C:\\Users\\94765\\WorkBuddy\\2026-12-02-09-33-07\\eva_repo\\.venv\\Lib\\site-packages\\pytest_asyncio\\plugin.py:306: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.\nThe event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to \"function\" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\". Set it to \"fixture-scope\" to keep the current behavior.\n\n  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))",
+      "command": "C:\\Users\\94765\\WorkBuddy\\2026-12-02-09-33-07\\eva_repo\\.venv\\Scripts\\python.exe -m pytest -q --tb=line -p no:cacheprovider tests/test_concurrency.py"
+    },
+    "L4_bench": {
+      "name": "压力基准",
+      "duration_seconds": 234.65,
+      "returncode": 0,
+      "artifact": "C:\\Users\\94765\\WorkBuddy\\2026-12-02-09-33-07\\eva_repo\\evals\\runs\\bench_20261204T112541Z.json",
+      "summary": {
+        "generated_at": "2026-12-04T11:21:47.130903+00:00",
+        "python": "3.12.14",
+        "platform": "win32",
+        "cpu_count": 16,
+        "rounds": 200,
+        "workers": 16,
+        "cold_start": {
+          "scenario": "S1_cold_start",
+          "note": "build_graph 每条消息都会重新编译一次，第二次耗时即为单次编译开销",
+          "timings_ms": {
+            "eva_core.config": 398.93,
+            "eva_core.agent.runtime": 1691.52,
+            "eva_core.agent.graph": 0.0,
+            "build_graph_first": 4.97,
+            "build_graph_cached_none": 5.28,
+            "detect_language_first": 14.55,
+            "detect_language_avg_10": 0.64
+          },
+          "wall_seconds_total": 2.122
+        },
+        "steady_state": {
+          "scenario": "S2_steady_state",
+          "rounds": 200,
+          "wall_seconds": 4.244,
+          "throughput_per_minute": 2827.31,
+          "latency": {
+            "count": 200,
+            "min_ms": 11.82,
+            "p50_ms": 18.74,
+            "p95_ms": 39.2,
+            "p99_ms": 40.85,
+            "max_ms": 42.31,
+            "mean_ms": 21.15
+          },
+          "actions": {
+            "review": 200
+          },
+          "wall_seconds_total": 4.299
+        },
+        "burst": {
+          "scenario": "S3_burst",
+          "rounds": 200,
+          "workers": 16,
+          "completed": 200,
+          "errors": 0,
+          "error_samples": [],
+          "wall_seconds": 5.255,
+          "throughput_per_minute": 2283.71,
+          "latency": {
+            "count": 200,
+            "min_ms": 59.21,
+            "p50_ms": 383.45,
+            "p95_ms": 685.78,
+            "p99_ms": 735.69,
+            "max_ms": 821.31,
+            "mean_ms": 395.77
+          },
+          "decisions_in_repo": 200,
+          "wall_seconds_total": 5.29
+        },
+        "slow_consumer": {
+          "scenario": "S4_slow_consumer",
+          "rounds": 50,
+          "simulated_consumer_delay_ms": 5,
+          "wall_seconds": 3.755,
+          "throughput_per_minute": 798.97,
+          "traced_peak_mb": 1.66,
+          "traced_current_mb": 1.42,
+          "repo_decisions": 50,
+          "note": "消费端变慢时没有背压机制，队列会一直涨",
+          "wall_seconds_total": 3.789
+        },
+        "idempotency_race": {
+          "scenario": "S5_idempotency_race",
+          "deterministic": {
+            "workers": 16,
+            "grants": 16,
+            "duplicate_grants": 15,
+            "note": "确定性调度：所有线程在 add 之前同步后一起冲过"
+          },
+          "probabilistic": {
+            "trials": 200,
+            "workers_per_trial": 16,
+            "total_grants": 200,
+            "duplicate_grants": 0,
+            "duplicate_rate_pct": 0.0,
+            "note": "概率法：把线程切换间隔压到 1 微秒靠自然抢占撞窗口"
+          },
+          "impact": "同一 message_id 被认领多次 = 同一条询盘会被重复处理、重复回信",
+          "wall_seconds_total": 1.213
+        },
+        "feedback_sequence_race": {
+          "scenario": "S5b_feedback_sequence_race",
+          "workers": 16,
+          "ids": [
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          "unique_ids": 1,
+          "duplicate_ids": 15,
+          "note": "并发写反馈时自增序号会不会撞号，撞号会导致审计记录互相覆盖",
+          "wall_seconds_total": 0.009
+        },
+        "data_scale": {
+          "scenario": "S6_data_scale",
+          "target": 1000,
+          "final_current_mb": 12.78,
+          "final_peak_mb": 13.22,
+          "per_decision_kb": 13.1,
+          "checkpoints": [
+            {
+              "count": 100,
+              "current_mb": 2.28,
+              "peak_mb": 2.58
+            },
+            {
+              "count": 200,
+              "current_mb": 4.05,
+              "peak_mb": 4.29
+            },
+            {
+              "count": 300,
+              "current_mb": 5.18,
+              "peak_mb": 5.74
+            },
+            {
+              "count": 400,
+              "current_mb": 5.25,
+              "peak_mb": 6.85
+            },
+            {
+              "count": 500,
+              "current_mb": 7.02,
+              "peak_mb": 7.25
+            },
+            {
+              "count": 600,
+              "current_mb": 8.16,
+              "peak_mb": 8.79
+            },
+            {
+              "count": 700,
+              "current_mb": 9.88,
+              "peak_mb": 10.26
+            },
+            {
+              "count": 800,
+              "current_mb": 9.92,
+              "peak_mb": 10.62
+            },
+            {
+              "count": 900,
+              "current_mb": 11.08,
+              "peak_mb": 11.77
+            },
+            {
+              "count": 1000,
+              "current_mb": 12.78,
+              "peak_mb": 13.22
+            }
+          ],
+          "note": "MemoryRepository 全量常驻内存，没有分页或落库",
+          "wall_seconds_total": 217.537
+        }
+      },
+      "stdout_tail": "[bench] burst ...\n{\"path\": \"C:\\\\Users\\\\94765\\\\WorkBuddy\\\\2026-12-02-09-33-07\\\\eva_repo\\\\data\\\\seeds\\\\_synthetic\", \"event\": \"[SYNTHETIC DATA] 正在读取占位种子，不能用于真实报价或认证\", \"level\": \"warning\", \"timestamp\": \"2026-12-04T11:21:53.552640Z\"}\n{\"path\": \"C:\\\\Users\\\\94765\\\\WorkBuddy\\\\2026-12-02-09-33-07\\\\eva_repo\\\\data\\\\compliance\\\\sanctions_placeholder.yaml\", \"event\": \"已加载占位制裁名单，正式环境必须替换。TODO_VERIFY\", \"level\": \"info\", \"timestamp\": \"2026-12-04T11:21:53.583441Z\"}\n{\"event\": \"未配置 LLM_API_KEY，分类与草稿使用规则桩\", \"level\": \"info\", \"timestamp\": \"2026-12-04T11:21:53.583441Z\"}\n[bench] burst done in 5.29s\n[bench] slow_consumer ...\n{\"path\": \"C:\\\\Users\\\\94765\\\\WorkBuddy\\\\2026-12-02-09-33-07\\\\eva_repo\\\\data\\\\seeds\\\\_synthetic\", \"event\": \"[SYNTHETIC DATA] 正在读取占位种子，不能用于真实报价或认证\", \"level\": \"warning\", \"timestamp\": \"2026-12-04T11:21:58.842969Z\"}\n{\"path\": \"C:\\\\Users\\\\94765\\\\WorkBuddy\\\\2026-12-02-09-33-07\\\\eva_repo\\\\data\\\\compliance\\\\sanctions_placeholder.yaml\", \"event\": \"已加载占位制裁名单，正式环境必须替换。TODO_VERIFY\", \"level\": \"info\", \"timestamp\": \"2026-12-04T11:21:58.870967Z\"}\n{\"event\": \"未配置 LLM_API_KEY，分类与草稿使用规则桩\", \"level\": \"info\", \"timestamp\": \"2026-12-04T11:21:58.870967Z\"}\n[bench] slow_consumer done in 3.789s\n[bench] idempotency_race ...\n[bench] idempotency_race done in 1.213s\n[bench] feedback_sequence_race ...\n[bench] feedback_sequence_race done in 0.009s\n[bench] data_scale ...\n{\"path\": \"C:\\\\Users\\\\94765\\\\WorkBuddy\\\\2026-12-02-09-33-07\\\\eva_repo\\\\data\\\\seeds\\\\_synthetic\", \"event\": \"[SYNTHETIC DATA] 正在读取占位种子，不能用于真实报价或认证\", \"level\": \"warning\", \"timestamp\": \"2026-12-04T11:22:03.860102Z\"}\n{\"path\": \"C:\\\\Users\\\\94765\\\\WorkBuddy\\\\2026-12-02-09-33-07\\\\eva_repo\\\\data\\\\compliance\\\\sanctions_placeholder.yaml\", \"event\": \"已加载占位制裁名单，正式环境必须替换。TODO_VERIFY\", \"level\": \"info\", \"timestamp\": \"2026-12-04T11:22:03.918597Z\"}\n{\"event\": \"未配置 LLM_API_KEY，分类与草稿使用规则桩\", \"level\": \"info\", \"timestamp\": \"2026-12-04T11:22:03.919593Z\"}\n[bench] data_scale done in 217.537s\n{\"out\": \"C:\\\\Users\\\\94765\\\\WorkBuddy\\\\2026-12-02-09-33-07\\\\eva_repo\\\\evals\\\\runs\\\\bench_20261204T112541Z.json\"}",
+      "stderr_tail": ""
+    }
+  },
+  "total_seconds": 283.31
+}

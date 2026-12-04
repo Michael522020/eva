@@ -270,9 +270,13 @@ eva/
 │   ├── PRD.md                Product requirements and technical design
 │   ├── 实施计划.md            Implementation plan
 │   ├── API.md                Interface contract
-│   └── CONTRACT.md           Engineering contract
+│   ├── CONTRACT.md           Engineering contract
+│   ├── TEST_REPORT.md        Test report (scope, 161 cases, load results, defects, gates)
+│   └── RELEASE_NOTES_v2.0.md Release notes
 ├── scripts/
-│   └── check_docs_consistency.py  Documentation consistency checker
+│   ├── check_docs_consistency.py  Documentation consistency checker
+│   ├── bench.py              Load benchmark (six scenarios)
+│   └── run_test_suite.py     Four-layer test runner
 └── evals/runs/               Evaluation run records
 ```
 
@@ -410,6 +414,7 @@ eva/
 | [`docs/实施计划.md`](docs/实施计划.md) | تريد معرفة ما ينبغي بناؤه أولًا، والتبعيات، وكيف تُجتاز كل بوابة، وقائمة تحقّق الإطلاق |
 | [`docs/API.md`](docs/API.md) | أنت تدمج مع الخدمة، أو تحتاج رموز الأخطاء ونقاط الصلاحيات |
 | [`docs/CONTRACT.md`](docs/CONTRACT.md) | **قبل كتابة الشيفرة** — قواعد التبعيات، والثوابت، ومتطلبات الاختبارات، وقائمة تحقّق المراجعة |
+| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | تريد تقرير الاختبارات الكامل: النطاق والمنهج و161 حالة ونتائج الحمل و19 عيبًا وبوابات الإطلاق |
 | [`scripts/check_docs_consistency.py`](scripts/check_docs_consistency.py) | غيّرت وثيقة وتريد إثبات أنها ما زالت متّسقة مع غيرها |
 
 ---
@@ -441,6 +446,7 @@ eva/
 3. **درجات التقييم ليست معيار إطلاق**: المجموعات الاصطناعية والمولَّدة عكسيًا تعطي نتائج متفائلة مقارنة بالتوزيع الحقيقي. تحمل التقارير هذا التحذير في الشاشة الأولى.
 4. **سياق تعدّد الأدوار يغطي محادثة واحدة فقط**: لم تُجمع بعد سجلات العميل عبر المحادثات.
 5. **دور المدقّق للقراءة فقط لا يرى نصوص المسودات**: هذا ضبط وصول مقصود وليس خللًا.
+6. **لم تجتز هذه النسخة بوابة الإطلاق**: كشف تشغيل كامل لـ 161 حالة عن 5 عيوب حرجة (لا مصادقة على الواجهات، التحقّق من توقيع Webhook معطّل افتراضيًا، سباقان في التزامن قابلان لإعادة الإنتاج حتميًا، وجدول أنماط حقن يمرّر كل محاولة تجاوز). التقرير الكامل في [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md)؛ تعامل مع هذا الكود كهيكل عظمي لا كخدمة إنتاج.
 
 ### 13.4 خارج النطاق
 
@@ -470,6 +476,8 @@ eva/
 ```bash
 uv sync
 uv run pytest -q                              # unit and contract tests
+python scripts/run_test_suite.py             # four layers + load benchmark (about 3.5 min)
+python scripts/bench.py                       # load benchmark only
 python scripts/check_docs_consistency.py --root .   # documentation consistency
 ```
 

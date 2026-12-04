@@ -270,9 +270,13 @@ eva/
 │   ├── PRD.md                Product requirements and technical design
 │   ├── 实施计划.md            Implementation plan
 │   ├── API.md                Interface contract
-│   └── CONTRACT.md           Engineering contract
+│   ├── CONTRACT.md           Engineering contract
+│   ├── TEST_REPORT.md        Test report (scope, 161 cases, load results, defects, gates)
+│   └── RELEASE_NOTES_v2.0.md Release notes
 ├── scripts/
-│   └── check_docs_consistency.py  Documentation consistency checker
+│   ├── check_docs_consistency.py  Documentation consistency checker
+│   ├── bench.py              Load benchmark (six scenarios)
+│   └── run_test_suite.py     Four-layer test runner
 └── evals/runs/               Evaluation run records
 ```
 
@@ -410,6 +414,7 @@ A fonte única da verdade é [`docs/PRD.md`](docs/PRD.md) §26. Os que você mai
 | [`docs/实施计划.md`](docs/实施计划.md) | Você quiser saber o que construir primeiro, as dependências, como cada portão é aprovado e a lista de verificação de lançamento |
 | [`docs/API.md`](docs/API.md) | Você estiver integrando com o serviço ou precisar dos códigos de erro e dos pontos de permissão |
 | [`docs/CONTRACT.md`](docs/CONTRACT.md) | **Antes de escrever código** — regras de dependência, invariantes, requisitos de teste, lista de revisão |
+| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | Você quer o relatório de testes completo: escopo, método, 161 casos, resultados de carga, os 19 defeitos e os gates de liberação |
 | [`scripts/check_docs_consistency.py`](scripts/check_docs_consistency.py) | Você alterou um documento e quer provar que ele ainda concorda com os demais |
 
 ---
@@ -441,6 +446,7 @@ A V2.0 cobre **24 melhorias** sobre a linha de base, em quatro camadas: 5 bloque
 3. **As pontuações de avaliação não são critério de lançamento**: conjuntos sintéticos e gerados por reversão rodam otimistas diante de uma distribuição real. Os relatórios carregam esse aviso na primeira tela.
 4. **O contexto de múltiplos turnos cobre apenas uma conversa**: o histórico do cliente entre conversas ainda não é agregado.
 5. **O papel de auditor somente leitura não vê o corpo dos rascunhos**: isso é controle de acesso intencional, não um bug.
+6. **Esta versão não passou no gate de liberação**: uma execução completa de 161 casos revelou 5 defeitos críticos (sem autenticação nas APIs, verificação de assinatura de webhook desligada por padrão, duas corridas de concorrência reproduzíveis de forma determinística e uma tabela de padrões de injeção que deixa passar todas as tentativas de contorno). O relatório completo está em [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md); trate este código como um esqueleto, não como um serviço de produção.
 
 ### 13.4 Fora de escopo
 
@@ -470,6 +476,8 @@ Oito decisões ainda precisam de informação de fora deste repositório. Cada u
 ```bash
 uv sync
 uv run pytest -q                              # unit and contract tests
+python scripts/run_test_suite.py             # four layers + load benchmark (about 3.5 min)
+python scripts/bench.py                       # load benchmark only
 python scripts/check_docs_consistency.py --root .   # documentation consistency
 ```
 
