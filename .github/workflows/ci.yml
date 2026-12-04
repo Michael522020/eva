@@ -39,7 +39,9 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # CI 跑在美国 runner 上，官方 PyPI 可达；本机默认走清华镜像（见 pyproject.toml）
+  # CI 跑在美国 runner 上，官方 PyPI 可达；本机默认走清华镜像（见 pyproject.toml）。
+  # UV_INDEX_URL 覆盖 uv 的全部索引操作，包括构建本项目时拉 hatchling 的那一轮。
+  UV_INDEX_URL: https://pypi.org/simple
   UV_DEFAULT_INDEX: https://pypi.org/simple
   # 固定 uv 版本：不同 uv 版本对锁文件格式的处理可能不同，会让"锁定的环境"名不副实
   UV_VERSION: "0.12.13"
@@ -102,14 +104,36 @@ jobs:
           enable-cache: true
           cache-dependency-glob: "uv.lock"
 
-      # 锁文件与 pyproject 不同步时这里直接失败，不静默重新解析版本
-      - name: 安装依赖（严格按 uv.lock）
-        run: uv sync --locked --all-groups
+      - name: 建立虚拟环境
+        run: uv venv --python ${{ env.PYTHON_VERSION }}
+
+      # 版本严格来自 uv.lock，下载源可换。
+      #
+      # 注意为什么不用 `uv sync --locked`：
+      # uv.lock 里记录了解析时用的索引 URL，而本机（清华镜像）与 CI（官方 PyPI）
+      # 用的不是同一个索引。`uv sync --locked` 会判定锁文件"需要更新"并直接失败
+      # ——这是它的 fail-closed 行为在起作用，但对跨索引场景不适用。
+      #
+      # 改用 `uv export --frozen` 从锁文件导出**精确版本清单**（纯 package==version，
+      # 不带任何 index 行），再用官方 PyPI 按清单安装。版本仍严格来自 uv.lock，
+      # 但下载源可以换。`--frozen` 保证导出过程不碰网络、不重新解析。
+      - name: 从锁文件导出精确版本清单
+        run: |
+          uv export --frozen --no-emit-project --no-hashes \
+            --format requirements-txt -o requirements-ci.txt
+          echo "锁定的包数量：$(grep -cv '^#\|^$' requirements-ci.txt)"
+
+      - name: 按清单从官方 PyPI 安装
+        run: |
+          uv pip install --python .venv/bin/python -r requirements-ci.txt \
+            --index-url https://pypi.org/simple
+          uv pip install --python .venv/bin/python -e . --no-deps \
+            --index-url https://pypi.org/simple
 
       # 连不上就在装完依赖后立刻报错，不要等到测试跑一半才发现
       - name: 检查 PostgreSQL 可达
         run: |
-          uv run --no-sync python -c "
+          .venv/bin/python -c "
           import os, psycopg
           with psycopg.connect(os.environ['EVA_TEST_PG_URL']) as conn:
               with conn.cursor() as cur:
@@ -119,7 +143,7 @@ jobs:
 
       - name: 跑 L1 / L2 / L3 三层测试
         run: |
-          uv run --no-sync python scripts/run_test_suite.py \
+          .venv/bin/python scripts/run_test_suite.py \
             --skip-bench \
             --junit-dir reports/ci \
             --out reports/ci/test_suite.json
@@ -127,7 +151,7 @@ jobs:
       # 关键守卫：Postgres 集成用例在无数据库时会"整体跳过且退出码为 0"，
       # 光看退出码会把"什么都没测"显示成全绿。这里从 junit XML 里读真实状态。
       - name: 测试真实性守卫（无跳过、无失败）
-        run: uv run --no-sync python scripts/ci_guard.py --junit-dir reports/ci --expect-pg-cases 16
+        run: .venv/bin/python scripts/ci_guard.py --junit-dir reports/ci --expect-pg-cases 16
 
       - name: 上传测试报告
         if: always()
@@ -173,12 +197,25 @@ jobs:
           enable-cache: true
           cache-dependency-glob: "uv.lock"
 
-      - name: 安装依赖（严格按 uv.lock）
-        run: uv sync --locked --all-groups
+      - name: 建立虚拟环境
+        run: uv venv --python ${{ env.PYTHON_VERSION }}
+
+      # 版本严格来自 uv.lock，下载源可换。理由见 tests job 里的详细注释。
+      - name: 从锁文件导出精确版本清单
+        run: |
+          uv export --frozen --no-emit-project --no-hashes \
+            --format requirements-txt -o requirements-ci.txt
+
+      - name: 按清单从官方 PyPI 安装
+        run: |
+          uv pip install --python .venv/bin/python -r requirements-ci.txt \
+            --index-url https://pypi.org/simple
+          uv pip install --python .venv/bin/python -e . --no-deps \
+            --index-url https://pypi.org/simple
 
       - name: 跑测试并采集覆盖率
         run: |
-          uv run --no-sync python -m pytest tests/ -q \
+          .venv/bin/python -m pytest tests/ -q \
             --junitxml=reports/ci/pytest.xml \
             --cov \
             --cov-report=xml:reports/ci/coverage.xml \
@@ -233,12 +270,25 @@ jobs:
           enable-cache: true
           cache-dependency-glob: "uv.lock"
 
-      - name: 安装依赖（严格按 uv.lock）
-        run: uv sync --locked --all-groups
+      - name: 建立虚拟环境
+        run: uv venv --python ${{ env.PYTHON_VERSION }}
+
+      # 版本严格来自 uv.lock，下载源可换。理由见 tests job 里的详细注释。
+      - name: 从锁文件导出精确版本清单
+        run: |
+          uv export --frozen --no-emit-project --no-hashes \
+            --format requirements-txt -o requirements-ci.txt
+
+      - name: 按清单从官方 PyPI 安装
+        run: |
+          uv pip install --python .venv/bin/python -r requirements-ci.txt \
+            --index-url https://pypi.org/simple
+          uv pip install --python .venv/bin/python -e . --no-deps \
+            --index-url https://pypi.org/simple
 
       - name: 跑九个场景压测
         run: |
-          uv run --no-sync python scripts/bench.py \
+          .venv/bin/python scripts/bench.py \
             --rounds "${{ github.event.inputs.rounds || '200' }}"
 
       - name: 上传压测报告

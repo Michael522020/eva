@@ -14,3 +14,4 @@ apps/console/out/
 evals/runs/*.json
 !evals/runs/.gitkeep
 reports/
+requirements-ci.txt
