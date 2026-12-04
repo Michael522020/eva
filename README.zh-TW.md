@@ -271,12 +271,15 @@ eva/
 │   ├── 实施计划.md            Implementation plan
 │   ├── API.md                Interface contract
 │   ├── CONTRACT.md           Engineering contract
-│   ├── TEST_REPORT.md        Test report (scope, 218 cases, load results, defects, gates)
+│   ├── TEST_REPORT.md        Test report (scope, 227 cases, CI pipeline, load results, defects, gates)
 │   ├── RELEASE_NOTES_v2.0.md Release notes for the V2.0 document set
 │   ├── RELEASE_NOTES_v2.0.2.md Release notes for the gate-closing release
-│   └── RELEASE_NOTES_v2.1.0.md Release notes for the storage and backpressure release
+│   ├── RELEASE_NOTES_v2.1.0.md Release notes for the storage and backpressure release
+│   └── RELEASE_NOTES_v2.2.0.md Release notes for the CI pipeline release
+├── .github/workflows/ci.yml GitHub Actions pipeline (docs / tests / coverage / load)
 ├── scripts/
-│   ├── check_docs_consistency.py  Documentation consistency checker
+│   ├── ci_guard.py           Guard against false-green test runs
+│   ├── check_deps_declared.py Dependency declaration completeness check
 │   ├── bench.py              Load benchmark (nine scenarios)
 │   └── run_test_suite.py     Four-layer test runner
 └── evals/runs/               Evaluation run records
@@ -416,9 +419,10 @@ eva/
 | [`docs/实施计划.md`](docs/实施计划.md) | 想知道先做哪一項、依賴關係、各道關卡如何通過，以及上線清單 |
 | [`docs/API.md`](docs/API.md) | 要對接服務，或需要錯誤碼與權限點 |
 | [`docs/CONTRACT.md`](docs/CONTRACT.md) | **動手寫程式之前**——依賴規則、不變量、測試要求與審核清單 |
-| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | 你想看完整測試報告：範圍、方法、218 條用例、壓測結果、19 項缺陷與放行 Gate |
+| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | 你想看完整測試報告：範圍、方法、227 條用例、壓測結果、19 項缺陷與放行 Gate |
 | [`docs/RELEASE_NOTES_v2.0.2.md`](docs/RELEASE_NOTES_v2.0.2.md) | 你想看關掉八道閘門那版的發布說明：改了什麼、怎麼部署、還剩什麼阻塞上線 |
 | [`docs/RELEASE_NOTES_v2.1.0.md`](docs/RELEASE_NOTES_v2.1.0.md) | 你想看加入落庫、背壓與圖編譯快取那一版的說明：改了什麼、怎麼部署、202/429 回應語意 |
+| [`docs/RELEASE_NOTES_v2.2.0.md`](docs/RELEASE_NOTES_v2.2.0.md) | 你想看接入持續整合流水線那一版的說明：改了什麼、防假綠守衛怎麼攔、CI 抓到的真實相依缺陷、分支保護怎麼設 |
 | [`scripts/check_docs_consistency.py`](scripts/check_docs_consistency.py) | 你改過某份文件，想證明它仍與其他文件一致 |
 
 ---
@@ -450,7 +454,7 @@ V2.0 相較基線共涵蓋 **24 項**升級，分為四類：5 項阻斷級、8 
 3. **評測分數不可作為上線依據**：合成集與反向生成集相對真實分布會偏樂觀。報告的第一頁會帶上這項警語。
 4. **多輪上下文僅涵蓋同一個會話**：跨會話的客戶歷史尚未聚合。
 5. **唯讀稽核角色看不到草稿本文**：這是刻意的存取控制，不是缺陷。
-6. **程式碼閘門已關，但仍不是正式服務**：v2.0.2 修復了全部八道上線閘門（G-1~G-8）——業務介面全部接入驗證、Webhook 簽章預設開啟、兩處並行競態已閉合、注入模式表擴到涵蓋十種語言的 33 條規則。v2.1.0 又補上三道規模化閘門（G-9~G-11）：編譯好的圖被快取複用而不是每則訊息重編一次，儲存可落庫到 Postgres，慢消費者撞上有界佇列而不是無限增長。測試全綠：218 條用例、0 失敗、0 缺口鎖定。真正阻塞上線的已經不是程式碼安全性，而是缺失的輸入：八項決策仍需真實業務資料與憑證（見 §14），另有六項工程債待清（無 CI、看板指標硬編碼、241 MB 的語言偵測相依，以及三項較小的）。完整報告見 [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md)；請把這份程式碼當成已加固的骨架，而非正式服務。
+6. **程式碼閘門已關，但仍不是正式服務**：v2.0.2 修復了全部八道上線閘門（G-1~G-8）——業務介面全部接入驗證、Webhook 簽章預設開啟、兩處並行競態已閉合、注入模式表擴到涵蓋十種語言的 33 條規則。v2.1.0 又補上三道規模化閘門（G-9~G-11）：編譯好的圖被快取複用而不是每則訊息重編一次，儲存可落庫到 Postgres，慢消費者撞上有界佇列而不是無限增長。v2.2.0 再補上持續整合這道閘門（G-12）：每次提交都要跑三道檢查——文件閘門、對著真實 PostgreSQL 的三層測試、覆蓋率——並且分支規則擋住沒跑綠的合併。測試全綠：227 條用例、0 失敗、0 缺口鎖定。真正阻塞上線的已經不是程式碼安全性，而是缺失的輸入：八項決策仍需真實業務資料與憑證（見 §14），另有五項工程債待清（看板指標硬編碼、241 MB 的語言偵測相依，以及三項較小的）。完整報告見 [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md)；請把這份程式碼當成已加固的骨架，而非正式服務。
 
 ### 13.4 不在範圍內
 
@@ -484,6 +488,13 @@ python -m pytest tests/test_postgres_repository.py -v   # real PostgreSQL integr
 python scripts/run_test_suite.py             # four layers + load benchmark (about 4 min)
 python scripts/bench.py                       # load benchmark only
 python scripts/check_docs_consistency.py --root .   # documentation consistency
+
+# --- CI pipeline (local equivalents of the four GitHub Actions jobs) ---
+python scripts/run_test_suite.py --skip-bench --junit-dir reports/local   # L1/L2/L3 + junit XML
+python scripts/ci_guard.py --junit-dir reports/local --expect-pg-cases 16  # fail on skipped or failed cases
+python scripts/check_deps_declared.py                                      # import vs. pyproject declarations
+gh run list --limit 5                                                      # recent CI runs
+gh run view <run-id> --log                                                 # full CI log
 ```
 
 文件檢查器會跑四層檢查：引用存在性、語意對齊、數字一致性，以及章節編號唯一性。它與本儲存庫自身文件集使用的是同一道關卡。

@@ -271,12 +271,15 @@ eva/
 │   ├── 实施计划.md            Implementation plan
 │   ├── API.md                Interface contract
 │   ├── CONTRACT.md           Engineering contract
-│   ├── TEST_REPORT.md        Test report (scope, 218 cases, load results, defects, gates)
+│   ├── TEST_REPORT.md        Test report (scope, 227 cases, CI pipeline, load results, defects, gates)
 │   ├── RELEASE_NOTES_v2.0.md Release notes for the V2.0 document set
 │   ├── RELEASE_NOTES_v2.0.2.md Release notes for the gate-closing release
-│   └── RELEASE_NOTES_v2.1.0.md Release notes for the storage and backpressure release
+│   ├── RELEASE_NOTES_v2.1.0.md Release notes for the storage and backpressure release
+│   └── RELEASE_NOTES_v2.2.0.md Release notes for the CI pipeline release
+├── .github/workflows/ci.yml GitHub Actions pipeline (docs / tests / coverage / load)
 ├── scripts/
-│   ├── check_docs_consistency.py  Documentation consistency checker
+│   ├── ci_guard.py           Guard against false-green test runs
+│   ├── check_deps_declared.py Dependency declaration completeness check
 │   ├── bench.py              Load benchmark (nine scenarios)
 │   └── run_test_suite.py     Four-layer test runner
 └── evals/runs/               Evaluation run records
@@ -416,9 +419,10 @@ Die einzige Quelle der Wahrheit ist [`docs/PRD.md`](docs/PRD.md) §26. Die am h�
 | [`docs/实施计划.md`](docs/实施计划.md) | Sie wissen wollen, was zuerst gebaut wird, welche Abhängigkeiten bestehen, wie jedes Gate bestanden wird und wie die Freigabe-Checkliste aussieht |
 | [`docs/API.md`](docs/API.md) | Sie gegen den Dienst integrieren oder die Fehlercodes und Berechtigungspunkte benötigen |
 | [`docs/CONTRACT.md`](docs/CONTRACT.md) | **Bevor Sie Code schreiben** — Abhängigkeitsregeln, Invarianten, Testanforderungen, Prüfcheckliste |
-| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | Sie wollen den vollständigen Testbericht: Umfang, Methode, 218 Fälle, Last-Ergebnisse, die 19 Defekte und die Freigabe-Gates |
+| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | Sie wollen den vollständigen Testbericht: Umfang, Methode, 227 Fälle, Last-Ergebnisse, die 19 Defekte und die Freigabe-Gates |
 | [`docs/RELEASE_NOTES_v2.0.2.md`](docs/RELEASE_NOTES_v2.0.2.md) | Sie wollen die Notes des Releases, das die acht Gates geschlossen hat: was sich geändert hat, wie Sie es deployen und was einen echten Start weiterhin blockiert |
 | [`docs/RELEASE_NOTES_v2.1.0.md`](docs/RELEASE_NOTES_v2.1.0.md) | Sie wollen die Notes zur Version mit Datenbank-Persistenz, Rückstau-Kontrolle und Graph-Cache: was sich geändert hat, wie Sie deployen und die 202/429-Semantik |
+| [`docs/RELEASE_NOTES_v2.2.0.md`](docs/RELEASE_NOTES_v2.2.0.md) | Sie wollen die Notes zur Version mit der Continuous-Integration-Pipeline: was sich geändert hat, die Wache gegen falsches Grün, der echte Abhängigkeitsfehler, den die CI gefunden hat, und die Branch-Schutzregeln |
 | [`scripts/check_docs_consistency.py`](scripts/check_docs_consistency.py) | Sie ein Dokument geändert haben und belegen wollen, dass es weiterhin mit den übrigen übereinstimmt |
 
 ---
@@ -450,7 +454,7 @@ V2.0 umfasst **24 Upgrades** gegenüber dem Ausgangsstand, verteilt auf vier Stu
 3. **Evaluierungs-Scores sind kein Freigabekriterium**: synthetische und rückwärts generierte Datensätze laufen gegenüber einer echten Verteilung zu optimistisch. Die Berichte tragen diesen Hinweis auf der ersten Seite.
 4. **Der Mehrdialog-Kontext umfasst nur einen Thread**: kundenhistorienübergreifende Verläufe werden noch nicht aggregiert.
 5. **Die schreibgeschützte Auditor-Rolle sieht keine Entwurftexte**: das ist eine bewusste Zugriffskontrolle, kein Fehler.
-6. **Die Code-Gates sind geschlossen, aber das ist weiterhin kein Produktionsdienst**: Release v2.0.2 hat alle acht Freigabe-Gates (G-1~G-8) behoben — jeder Geschäfts-Endpunkt ist authentifiziert, die Webhook-Signaturprüfung ist standardmäßig aktiv, die beiden Nebenläufigkeits-Rennen sind geschlossen, und die Injektions-Mustertabelle deckt nun 33 Regeln in zehn Sprachen ab. Release v2.1.0 hat die drei Skalierungs-Gates ergänzt (G-9~G-11): der übersetzte Graph wird zwischengespeichert statt pro Nachricht neu gebaut, die Persistenz kann nach Postgres schreiben, und ein langsamer Verbraucher stößt auf eine begrenzte Warteschlange, statt sie endlos wachsen zu lassen. Die Suite ist grün: 218 Fälle, 0 Fehlschläge, 0 gesperrte Lücken. Was einen echten Start noch blockiert, ist nicht die Codesicherheit, sondern die fehlenden Eingaben: acht Entscheidungen benötigen echte Geschäftsdaten und Zugangsdaten (siehe §14), und sechs technische Schulden bleiben (keine CI, fest verdrahtete Dashboard-Kennzahlen, die 241 MB schwere Spracherkennungs-Abhängigkeit und drei kleinere). Der vollständige Bericht steht in [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md); behandeln Sie diesen Code als gehärtetes Gerüst, nicht als Produktionsdienst.
+6. **Die Code-Gates sind geschlossen, aber das ist weiterhin kein Produktionsdienst**: Release v2.0.2 hat alle acht Freigabe-Gates (G-1~G-8) behoben — jeder Geschäfts-Endpunkt ist authentifiziert, die Webhook-Signaturprüfung ist standardmäßig aktiv, die beiden Nebenläufigkeits-Rennen sind geschlossen, und die Injektions-Mustertabelle deckt nun 33 Regeln in zehn Sprachen ab. Release v2.1.0 hat die drei Skalierungs-Gates ergänzt (G-9~G-11): der übersetzte Graph wird zwischengespeichert statt pro Nachricht neu gebaut, die Persistenz kann nach Postgres schreiben, und ein langsamer Verbraucher stößt auf eine begrenzte Warteschlange, statt sie endlos wachsen zu lassen. Release v2.2.0 hat das Continuous-Integration-Gate ergänzt (G-12): jeder Commit durchläuft drei Prüfungen — das Dokumentations-Gate, die dreischichtige Testsuite gegen ein echtes PostgreSQL und die Abdeckung — und eine Branch-Regel verhindert, dass ein fehlgeschlagener Lauf gemergt wird. Die Suite ist grün: 227 Fälle, 0 Fehlschläge, 0 gesperrte Lücken. Was einen echten Start noch blockiert, ist nicht die Codesicherheit, sondern die fehlenden Eingaben: acht Entscheidungen benötigen echte Geschäftsdaten und Zugangsdaten (siehe §14), und fünf technische Schulden bleiben (fest verdrahtete Dashboard-Kennzahlen, die 241 MB schwere Spracherkennungs-Abhängigkeit und drei kleinere). Der vollständige Bericht steht in [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md); behandeln Sie diesen Code als gehärtetes Gerüst, nicht als Produktionsdienst.
 
 ### 13.4 Nicht im Umfang
 
@@ -484,6 +488,13 @@ python -m pytest tests/test_postgres_repository.py -v   # real PostgreSQL integr
 python scripts/run_test_suite.py             # four layers + load benchmark (about 4 min)
 python scripts/bench.py                       # load benchmark only
 python scripts/check_docs_consistency.py --root .   # documentation consistency
+
+# --- CI pipeline (local equivalents of the four GitHub Actions jobs) ---
+python scripts/run_test_suite.py --skip-bench --junit-dir reports/local   # L1/L2/L3 + junit XML
+python scripts/ci_guard.py --junit-dir reports/local --expect-pg-cases 16  # fail on skipped or failed cases
+python scripts/check_deps_declared.py                                      # import vs. pyproject declarations
+gh run list --limit 5                                                      # recent CI runs
+gh run view <run-id> --log                                                 # full CI log
 ```
 
 Der Dokumentationsprüfer läuft in vier Schichten: Existenz der Verweise, semantische Übereinstimmung, numerische Konsistenz und Eindeutigkeit der Abschnittsnummern. Es ist dieselbe Schranke, die auch für den eigenen Dokumentensatz dieses Repositorys verwendet wird.

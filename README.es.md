@@ -271,12 +271,15 @@ eva/
 │   ├── 实施计划.md            Implementation plan
 │   ├── API.md                Interface contract
 │   ├── CONTRACT.md           Engineering contract
-│   ├── TEST_REPORT.md        Test report (scope, 218 cases, load results, defects, gates)
+│   ├── TEST_REPORT.md        Test report (scope, 227 cases, CI pipeline, load results, defects, gates)
 │   ├── RELEASE_NOTES_v2.0.md Release notes for the V2.0 document set
 │   ├── RELEASE_NOTES_v2.0.2.md Release notes for the gate-closing release
-│   └── RELEASE_NOTES_v2.1.0.md Release notes for the storage and backpressure release
+│   ├── RELEASE_NOTES_v2.1.0.md Release notes for the storage and backpressure release
+│   └── RELEASE_NOTES_v2.2.0.md Release notes for the CI pipeline release
+├── .github/workflows/ci.yml GitHub Actions pipeline (docs / tests / coverage / load)
 ├── scripts/
-│   ├── check_docs_consistency.py  Documentation consistency checker
+│   ├── ci_guard.py           Guard against false-green test runs
+│   ├── check_deps_declared.py Dependency declaration completeness check
 │   ├── bench.py              Load benchmark (nine scenarios)
 │   └── run_test_suite.py     Four-layer test runner
 └── evals/runs/               Evaluation run records
@@ -416,9 +419,10 @@ La única fuente de verdad es [`docs/PRD.md`](docs/PRD.md) §26. Estos son los q
 | [`docs/实施计划.md`](docs/实施计划.md) | Quieras saber qué construir primero, las dependencias, cómo se supera cada hito y la lista de comprobación de lanzamiento |
 | [`docs/API.md`](docs/API.md) | Estás integrando con el servicio, o necesitas los códigos de error y los puntos de permiso |
 | [`docs/CONTRACT.md`](docs/CONTRACT.md) | **Antes de escribir código**: reglas de dependencias, invariantes, requisitos de pruebas y lista de revisión |
-| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | Quieres el informe de pruebas completo: alcance, método, 218 casos, resultados de carga, los 19 defectos y las puertas de salida a producción |
+| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | Quieres el informe de pruebas completo: alcance, método, 227 casos, resultados de carga, los 19 defectos y las puertas de salida a producción |
 | [`docs/RELEASE_NOTES_v2.0.2.md`](docs/RELEASE_NOTES_v2.0.2.md) | Quieres las notas de la versión que cerró las ocho puertas: qué cambió, cómo desplegarla y qué sigue bloqueando una salida real a producción |
 | [`docs/RELEASE_NOTES_v2.1.0.md`](docs/RELEASE_NOTES_v2.1.0.md) | Quieres las notas de la versión que añadió la persistencia en base, la contrapresión y la caché de grafo: qué cambió, cómo desplegarla y la semántica 202/429 |
+| [`docs/RELEASE_NOTES_v2.2.0.md`](docs/RELEASE_NOTES_v2.2.0.md) | Quieres las notas de la versión que añadió la cadena de integración continua: qué cambió, la guardia contra los verdes falsos, el defecto real de dependencias que detectó la CI y las reglas de protección de rama |
 | [`scripts/check_docs_consistency.py`](scripts/check_docs_consistency.py) | Hayas cambiado un documento y quieras demostrar que sigue coincidiendo con los demás |
 
 ---
@@ -450,7 +454,7 @@ V2.0 cubre **24 mejoras** sobre la base, en cuatro niveles: 5 bloqueantes, 8 de 
 3. **Las puntuaciones de evaluación no son un criterio de lanzamiento**: los conjuntos sintéticos y generados a la inversa son optimistas frente a una distribución real. Los informes llevan ese aviso en la primera pantalla.
 4. **El contexto de varios turnos cubre un solo hilo**: el historial del cliente entre hilos aún no se agrega.
 5. **El rol de auditor de solo lectura no puede ver el cuerpo de los borradores**: es un control de acceso intencionado, no un error.
-6. **Las puertas de código están cerradas, pero sigue sin ser un servicio de producción**: la versión v2.0.2 corrigió las ocho puertas de salida a producción (G-1~G-8): todos los endpoints de negocio están autenticados, la verificación de firma de webhook está activada por defecto, las dos carreras de concurrencia están cerradas y la tabla de patrones de inyección ahora cubre 33 reglas en diez idiomas. La versión v2.1.0 añadió las tres puertas de escalado (G-9~G-11): el grafo compilado se cachea en lugar de rehacerse en cada mensaje, el almacenamiento puede persistir en Postgres y un consumidor lento topa con una cola acotada en vez de hacerla crecer sin límite. La suite está en verde: 218 casos, 0 fallos, 0 brechas bloqueadas. Lo que aún impide una salida real a producción no es la seguridad del código sino las entradas que faltan: ocho decisiones requieren datos y credenciales reales (véase §14), y quedan seis deudas técnicas (sin integración continua, métricas del panel codificadas de forma fija, la dependencia de detección de idioma de 241 MB y tres más pequeñas). El informe completo está en [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md); trata este código como un esqueleto endurecido, no como un servicio de producción.
+6. **Las puertas de código están cerradas, pero sigue sin ser un servicio de producción**: la versión v2.0.2 corrigió las ocho puertas de salida a producción (G-1~G-8): todos los endpoints de negocio están autenticados, la verificación de firma de webhook está activada por defecto, las dos carreras de concurrencia están cerradas y la tabla de patrones de inyección ahora cubre 33 reglas en diez idiomas. La versión v2.1.0 añadió las tres puertas de escalado (G-9~G-11): el grafo compilado se cachea en lugar de rehacerse en cada mensaje, el almacenamiento puede persistir en Postgres y un consumidor lento topa con una cola acotada en vez de hacerla crecer sin límite. La versión v2.2.0 añadió la puerta de integración continua (G-12): cada commit ejecuta tres comprobaciones — la puerta de documentación, la suite de pruebas de tres niveles contra un PostgreSQL real y la cobertura — y una regla de rama impide fusionar una ejecución fallida. La suite está en verde: 227 casos, 0 fallos, 0 brechas bloqueadas. Lo que aún impide una salida real a producción no es la seguridad del código sino las entradas que faltan: ocho decisiones requieren datos y credenciales reales (véase §14), y quedan cinco deudas técnicas (métricas del panel codificadas de forma fija, la dependencia de detección de idioma de 241 MB y tres más pequeñas). El informe completo está en [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md); trata este código como un esqueleto endurecido, no como un servicio de producción.
 
 ### 13.4 Fuera de alcance
 
@@ -484,6 +488,13 @@ python -m pytest tests/test_postgres_repository.py -v   # real PostgreSQL integr
 python scripts/run_test_suite.py             # four layers + load benchmark (about 4 min)
 python scripts/bench.py                       # load benchmark only
 python scripts/check_docs_consistency.py --root .   # documentation consistency
+
+# --- CI pipeline (local equivalents of the four GitHub Actions jobs) ---
+python scripts/run_test_suite.py --skip-bench --junit-dir reports/local   # L1/L2/L3 + junit XML
+python scripts/ci_guard.py --junit-dir reports/local --expect-pg-cases 16  # fail on skipped or failed cases
+python scripts/check_deps_declared.py                                      # import vs. pyproject declarations
+gh run list --limit 5                                                      # recent CI runs
+gh run view <run-id> --log                                                 # full CI log
 ```
 
 El verificador de documentación ejecuta cuatro capas: existencia de las referencias, alineación semántica, coherencia numérica y unicidad de los números de sección. Es el mismo control que se aplica al conjunto de documentos de este repositorio.
