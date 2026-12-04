@@ -271,12 +271,15 @@ eva/
 │   ├── 实施计划.md            Implementation plan
 │   ├── API.md                Interface contract
 │   ├── CONTRACT.md           Engineering contract
-│   ├── TEST_REPORT.md        Test report (scope, 218 cases, load results, defects, gates)
+│   ├── TEST_REPORT.md        Test report (scope, 227 cases, CI pipeline, load results, defects, gates)
 │   ├── RELEASE_NOTES_v2.0.md Release notes for the V2.0 document set
 │   ├── RELEASE_NOTES_v2.0.2.md Release notes for the gate-closing release
-│   └── RELEASE_NOTES_v2.1.0.md Release notes for the storage and backpressure release
+│   ├── RELEASE_NOTES_v2.1.0.md Release notes for the storage and backpressure release
+│   └── RELEASE_NOTES_v2.2.0.md Release notes for the CI pipeline release
+├── .github/workflows/ci.yml GitHub Actions pipeline (docs / tests / coverage / load)
 ├── scripts/
-│   ├── check_docs_consistency.py  Documentation consistency checker
+│   ├── ci_guard.py           Guard against false-green test runs
+│   ├── check_deps_declared.py Dependency declaration completeness check
 │   ├── bench.py              Load benchmark (nine scenarios)
 │   └── run_test_suite.py     Four-layer test runner
 └── evals/runs/               Evaluation run records
@@ -416,9 +419,10 @@ La source unique de vérité est [`docs/PRD.md`](docs/PRD.md) §26. Voici ceux q
 | [`docs/实施计划.md`](docs/实施计划.md) | Vous voulez savoir quoi construire en premier, les dépendances, comment chaque jalon est franchi et la liste de contrôle du lancement |
 | [`docs/API.md`](docs/API.md) | Vous intégrez le service, ou vous avez besoin des codes d'erreur et des points de permission |
 | [`docs/CONTRACT.md`](docs/CONTRACT.md) | **Avant d'écrire du code** — règles de dépendance, invariants, exigences de test, liste de relecture |
-| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | Vous voulez le rapport de test complet : périmètre, méthode, 218 cas, résultats de charge, les 19 défauts et les portes de mise en production |
+| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | Vous voulez le rapport de test complet : périmètre, méthode, 227 cas, résultats de charge, les 19 défauts et les portes de mise en production |
 | [`docs/RELEASE_NOTES_v2.0.2.md`](docs/RELEASE_NOTES_v2.0.2.md) | Vous voulez les notes de la version qui a fermé les huit portes : ce qui a changé, comment la déployer, ce qui bloque encore une mise en production réelle |
 | [`docs/RELEASE_NOTES_v2.1.0.md`](docs/RELEASE_NOTES_v2.1.0.md) | Vous voulez les notes de la version qui a ajouté la persistance en base, le backpressure et le cache de graphe : ce qui change, comment déployer, et la sémantique 202/429 |
+| [`docs/RELEASE_NOTES_v2.2.0.md`](docs/RELEASE_NOTES_v2.2.0.md) | Vous voulez les notes de la version qui a ajouté la chaîne d'intégration continue : ce qui change, le garde-fou contre les verts frauduleux, le vrai défaut de dépendance détecté par la CI, et les règles de protection de branche |
 | [`scripts/check_docs_consistency.py`](scripts/check_docs_consistency.py) | Vous avez modifié un document et voulez prouver qu'il est toujours cohérent avec les autres |
 
 ---
@@ -450,7 +454,7 @@ V2.0 couvre **24 améliorations** par rapport à la base, en quatre catégories 
 3. **Les scores d'évaluation ne sont pas un critère de lancement** : les jeux synthétiques et rétro-générés optimisent face à une distribution réelle. Les rapports portent cet avertissement sur le premier écran.
 4. **Le contexte multi-tour ne couvre qu'un seul fil** : l'historique client entre fils n'est pas encore agrégé.
 5. **Le rôle d'auditeur en lecture seule ne peut pas voir le corps des brouillons** : c'est un contrôle d'accès délibéré, pas un bogue.
-6. **Les portes de code sont fermées, mais ce n'est toujours pas un service de production** : la version v2.0.2 a corrigé les huit portes de mise en production (G-1~G-8) — chaque point d'accès métier est authentifié, la vérification de signature webhook est activée par défaut, les deux courses conditionsnelles sont closes, et la table de motifs d'injection couvre désormais 33 règles sur dix langues. La version v2.1.0 a ajouté les trois portes de montée en charge (G-9~G-11) : le graphe compilé est mis en cache au lieu d'être reconstruit à chaque message, le stockage peut persister vers Postgres, et un consommateur lent rencontre une file bornée au lieu de la faire grandir indéfiniment. La suite est verte : 218 cas, 0 échec, 0 gap verrouillé. Ce qui bloque encore une mise en production réelle n'est plus la sécurité du code mais les entrées manquantes : huit décisions exigent des données métier et des identifiants réels (voir §14), et six dettes techniques subsistent (absence d'intégration continue, indicateurs de tableau de bord codés en dur, la dépendance de détection de langue de 241 Mo, et trois plus petites). Le rapport complet est dans [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) ; traitez ce code comme une ossature durcie, pas comme un service de production.
+6. **Les portes de code sont fermées, mais ce n'est toujours pas un service de production** : la version v2.0.2 a corrigé les huit portes de mise en production (G-1~G-8) — chaque point d'accès métier est authentifié, la vérification de signature webhook est activée par défaut, les deux courses conditionsnelles sont closes, et la table de motifs d'injection couvre désormais 33 règles sur dix langues. La version v2.1.0 a ajouté les trois portes de montée en charge (G-9~G-11) : le graphe compilé est mis en cache au lieu d'être reconstruit à chaque message, le stockage peut persister vers Postgres, et un consommateur lent rencontre une file bornée au lieu de la faire grandir indéfiniment. La version v2.2.0 a ajouté la porte d'intégration continue (G-12) : chaque commit exécute trois contrôles — la porte documentaire, la suite de tests à trois niveaux sur un PostgreSQL réel, et la couverture — et une règle de branche empêche la fusion d'une exécution en échec. La suite est verte : 227 cas, 0 échec, 0 gap verrouillé. Ce qui bloque encore une mise en production réelle n'est plus la sécurité du code mais les entrées manquantes : huit décisions exigent des données métier et des identifiants réels (voir §14), et cinq dettes techniques subsistent (indicateurs de tableau de bord codés en dur, la dépendance de détection de langue de 241 Mo, et trois plus petites). Le rapport complet est dans [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) ; traitez ce code comme une ossature durcie, pas comme un service de production.
 
 ### 13.4 Hors périmètre
 
@@ -484,6 +488,13 @@ python -m pytest tests/test_postgres_repository.py -v   # real PostgreSQL integr
 python scripts/run_test_suite.py             # four layers + load benchmark (about 4 min)
 python scripts/bench.py                       # load benchmark only
 python scripts/check_docs_consistency.py --root .   # documentation consistency
+
+# --- CI pipeline (local equivalents of the four GitHub Actions jobs) ---
+python scripts/run_test_suite.py --skip-bench --junit-dir reports/local   # L1/L2/L3 + junit XML
+python scripts/ci_guard.py --junit-dir reports/local --expect-pg-cases 16  # fail on skipped or failed cases
+python scripts/check_deps_declared.py                                      # import vs. pyproject declarations
+gh run list --limit 5                                                      # recent CI runs
+gh run view <run-id> --log                                                 # full CI log
 ```
 
 Le vérificateur de documentation exécute quatre couches : existence des références, alignement sémantique, cohérence numérique et unicité des numéros de section. C'est le même contrôle appliqué au jeu de documents de ce dépôt.

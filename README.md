@@ -271,12 +271,15 @@ eva/
 │   ├── 实施计划.md            Implementation plan
 │   ├── API.md                Interface contract
 │   ├── CONTRACT.md           Engineering contract
-│   ├── TEST_REPORT.md        Test report (scope, 218 cases, load results, defects, gates)
+│   ├── TEST_REPORT.md        Test report (scope, 227 cases, CI pipeline, load results, defects, gates)
 │   ├── RELEASE_NOTES_v2.0.md Release notes for the V2.0 document set
 │   ├── RELEASE_NOTES_v2.0.2.md Release notes for the gate-closing release
-│   └── RELEASE_NOTES_v2.1.0.md Release notes for the storage and backpressure release
+│   ├── RELEASE_NOTES_v2.1.0.md Release notes for the storage and backpressure release
+│   └── RELEASE_NOTES_v2.2.0.md Release notes for the CI pipeline release
+├── .github/workflows/ci.yml GitHub Actions pipeline (docs / tests / coverage / load)
 ├── scripts/
-│   ├── check_docs_consistency.py  Documentation consistency checker
+│   ├── ci_guard.py           Guard against false-green test runs
+│   ├── check_deps_declared.py Dependency declaration completeness check
 │   ├── bench.py              Load benchmark (nine scenarios)
 │   └── run_test_suite.py     Four-layer test runner
 └── evals/runs/               Evaluation run records
@@ -416,9 +419,10 @@ The single source of truth is [`docs/PRD.md`](docs/PRD.md) §26. The ones you ch
 | [`docs/实施计划.md`](docs/实施计划.md) | You want to know what to build first, the dependencies, how each gate is passed, and the launch checklist |
 | [`docs/API.md`](docs/API.md) | You are integrating against the service, or need the error codes and permission points |
 | [`docs/CONTRACT.md`](docs/CONTRACT.md) | **Before writing code** — dependency rules, invariants, test requirements, review checklist |
-| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | You want the full test report: scope, method, 218 cases, load results, the 19 defects, and the go-live gates |
+| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | You want the full test report: scope, method, 227 cases, load results, the 19 defects, and the go-live gates |
 | [`docs/RELEASE_NOTES_v2.0.2.md`](docs/RELEASE_NOTES_v2.0.2.md) | You want the notes for the release that closed the eight launch gates: what changed, how to deploy it, and what still blocks a real launch |
 | [`docs/RELEASE_NOTES_v2.1.0.md`](docs/RELEASE_NOTES_v2.1.0.md) | You want the notes for the release that added database persistence, backpressure, and the graph cache: what changed, how to deploy it, and the 202/429 response semantics |
+| [`docs/RELEASE_NOTES_v2.2.0.md`](docs/RELEASE_NOTES_v2.2.0.md) | You want the notes for the release that added the CI pipeline: what changed, the guard against false-green runs, the real dependency defect CI caught, and the branch-protection rules |
 | [`scripts/check_docs_consistency.py`](scripts/check_docs_consistency.py) | You changed a document and want to prove it still agrees with the others |
 
 ---
@@ -450,7 +454,7 @@ V2.0 covers **24 upgrades** over the baseline, in four tiers: 5 blocking, 8 capa
 3. **Evaluation scores are not a launch criterion**: synthetic and reverse-generated sets run optimistic against a real distribution. Reports carry that warning on the first screen.
 4. **Multi-turn context covers one thread only**: cross-thread customer history is not aggregated yet.
 5. **The read-only auditor role cannot see draft bodies**: this is intentional access control, not a bug.
-6. **The code gates are closed, but this is still not a production service**: the v2.0.2 release fixed all eight launch gates (G-1~G-8) — every business endpoint is authenticated, webhook signatures are verified by default, the two concurrency races are closed, and the injection pattern table now covers 33 rules across ten languages. The v2.1.0 release added the three scale gates (G-9~G-11): the compiled graph is cached instead of rebuilt per message, storage can persist to Postgres, and a slow consumer now hits a bounded queue instead of growing it forever. The suite is green: 218 cases, 0 failures, 0 locked gaps. What still blocks a real launch is not code safety but missing inputs: eight decisions need real business data and credentials (see §14), and six engineering debts remain (no CI, hard-coded dashboard metrics, the 241 MB language-detection dependency, and three smaller ones). The full report is in [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md); treat this code as a hardened skeleton, not a production service.
+6. **The code gates are closed, but this is still not a production service**: the v2.0.2 release fixed all eight launch gates (G-1~G-8) — every business endpoint is authenticated, webhook signatures are verified by default, the two concurrency races are closed, and the injection pattern table now covers 33 rules across ten languages. The v2.1.0 release added the three scale gates (G-9~G-11): the compiled graph is cached instead of rebuilt per message, storage can persist to Postgres, and a slow consumer now hits a bounded queue instead of growing it forever. The v2.2.0 release added the continuous-integration gate (G-12): every commit runs three checks — the documentation gate, the three-layer test suite against a real PostgreSQL, and coverage — and a branch rule keeps a failing run from being merged. The suite is green: 227 cases, 0 failures, 0 locked gaps. What still blocks a real launch is not code safety but missing inputs: eight decisions need real business data and credentials (see §14), and five engineering debts remain (hard-coded dashboard metrics, the 241 MB language-detection dependency, and three smaller ones). The full report is in [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md); treat this code as a hardened skeleton, not a production service.
 
 ### 13.4 Out of scope
 
@@ -484,6 +488,13 @@ python -m pytest tests/test_postgres_repository.py -v   # real PostgreSQL integr
 python scripts/run_test_suite.py             # four layers + load benchmark (about 4 min)
 python scripts/bench.py                       # load benchmark only
 python scripts/check_docs_consistency.py --root .   # documentation consistency
+
+# --- CI pipeline (local equivalents of the four GitHub Actions jobs) ---
+python scripts/run_test_suite.py --skip-bench --junit-dir reports/local   # L1/L2/L3 + junit XML
+python scripts/ci_guard.py --junit-dir reports/local --expect-pg-cases 16  # fail on skipped or failed cases
+python scripts/check_deps_declared.py                                      # import vs. pyproject declarations
+gh run list --limit 5                                                      # recent CI runs
+gh run view <run-id> --log                                                 # full CI log
 ```
 
 The documentation checker runs four layers: reference existence, semantic alignment, numeric consistency, and section-number uniqueness. It is the same gate used on this repository's own document set.
