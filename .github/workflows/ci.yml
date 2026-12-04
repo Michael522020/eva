@@ -130,6 +130,13 @@ jobs:
           uv pip install --python .venv/bin/python -e . --no-deps \
             --index-url https://pypi.org/simple
 
+      # 依赖声明完整性：代码里 import 的东西必须在 pyproject.toml 里声明过。
+      # 这条检查存在的理由是 CI 首跑真的抓到了一个本机掩盖的缺陷——
+      # PostgresRepository import psycopg_pool，而声明里只有 psycopg[binary]，
+      # 缺 pool extra。本机 venv 里恰好有，按声明装的部署环境会 import 就炸。
+      - name: 依赖声明完整性检查
+        run: .venv/bin/python scripts/check_deps_declared.py
+
       # 连不上就在装完依赖后立刻报错，不要等到测试跑一半才发现
       - name: 检查 PostgreSQL 可达
         run: |
