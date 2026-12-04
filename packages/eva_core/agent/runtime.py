@@ -10,14 +10,17 @@ import yaml
 
 from eva_core.agent.deps import DEPS, Deps, KillSwitch
 from eva_core.agent.fallback import fallback_draft
-from eva_core.agent.graph import build_graph
+from eva_core.agent.graph_cache import get_graph
 from eva_core.agent.llm import build_llm
 from eva_core.config import Settings, load_settings
 from eva_core.contracts.models import Action, InboundMessage, Intent, LeadTier, ReplyDecision
+from eva_core.db.protocol import Repository
 from eva_core.db.repository import MemoryRepository
 from eva_core.identity.timezones import language_for_country
 from eva_core.ingest.spam import assess_spam
 from eva_core.logging import configure_logging, get_logger
+from eva_core.queue.bounded import BoundedQueue
+from eva_core.queue.gate import ConcurrencyGate
 from eva_core.seeds.load import SeedBundle, load_sanctions, load_seeds
 
 log = get_logger("eva.runtime")
@@ -36,7 +39,7 @@ def load_profiles(root: Path | None = None) -> dict[str, dict[str, object]]:
 def make_deps(
     settings: Settings | None = None,
     bundle: SeedBundle | None = None,
-    repo: MemoryRepository | None = None,
+    repo: Repository | None = None,
     clock=None,
 ) -> Deps:
     settings = settings or load_settings()
@@ -44,12 +47,38 @@ def make_deps(
     return Deps(
         settings=settings,
         bundle=bundle,
-        repo=repo or MemoryRepository(),
+        repo=repo or build_repository(settings),
         profiles=load_profiles(),
         sanctions=load_sanctions(),
         llm=build_llm(settings.llm_api_key, settings.llm_base_url, settings.triage_model),
         clock=clock or (lambda: datetime.now(UTC)),
         kill_switch=KillSwitch(),
+        gate=ConcurrencyGate(settings.max_concurrent_messages, wait_seconds=settings.queue_wait_seconds),
+        queue=BoundedQueue(settings.queue_maxsize),
+    )
+
+
+def build_repository(settings: Settings) -> Repository:
+    """按配置装配仓储。
+
+    `EVA_REPOSITORY=postgres` 而数据库不可达时**直接抛异常**，
+    进程启动失败（契约 R-07）。绝不能静默退回内存仓储——
+    那会让运维以为在落库，实际数据全在进程内存里，重启即丢。
+    """
+    backend = settings.repository_backend.strip().lower()
+    if backend == "memory":
+        return MemoryRepository()
+    if backend == "postgres":
+        from eva_core.db.postgres_repository import PostgresRepository
+
+        log.info("装配 Postgres 仓储", pool_size=settings.db_pool_size)
+        return PostgresRepository.from_url(
+            settings.database_url,
+            pool_size=settings.db_pool_size,
+            timeout=settings.db_connect_timeout,
+        )
+    raise ValueError(
+        f"未知的仓储实现：{settings.repository_backend!r}，只支持 memory 与 postgres"
     )
 
 
@@ -68,7 +97,7 @@ def run_message(message: InboundMessage, deps: Deps | None = None) -> ReplyDecis
             blacklist_domains=set(),
             blacklist_emails=set(),
         )
-        graph = build_graph()
+        graph = get_graph()
         result = graph.invoke(
             {
                 "message": message,

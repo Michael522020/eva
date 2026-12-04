@@ -38,6 +38,9 @@ from eva_core.security.sanitize import safe_display_name
 
 log = get_logger("eva.agent")
 UTC = ZoneInfo("UTC")
+# few-shot 池取用上限。池子可能很大，但检索只需要少量样例，
+# 一次全量拉出来会让"落库"变成"换个地方全量加载"（契约 R-02）。
+FEW_SHOT_POOL_LIMIT = 200
 INTENT_RULES: list[tuple[Intent, tuple[str, ...]]] = [
     (Intent.complaint, ("complaint", "beschwerde", "reclama", "投诉")),
     (Intent.price, ("price", "preis", "preço", "precio", "prix", "报价", "单价", "quote", "angebot")),
@@ -134,7 +137,7 @@ def match_customer(state: dict[str, object]) -> dict[str, object]:
     sanctions_hit = bool(country and country.upper() in set(deps.sanctions.get("countries", [])))
     customer = match_known_customer(
         message.sender,
-        deps.repo.customers,
+        deps.repo.list_customers(),
         language=language,
         currency_pref=profile_currency,
         bec_risk=bool(state.get("bec_risk", False)),
@@ -157,11 +160,11 @@ def retrieve_node(state: dict[str, object]) -> dict[str, object]:
         form=message.source_form_fields,
         customer=customer,
         intent=state["intent"],
-        kb_replies=deps.repo.kb_replies,
+        kb_replies=deps.repo.list_kb_replies(),
     )
     pool = [
         str(item["draft_final"])
-        for item in deps.repo.few_shot_pool
+        for item in deps.repo.list_few_shot_pool(limit=FEW_SHOT_POOL_LIMIT)
         if item.get("language") == state["language"] and item.get("intent") == state["intent"].value
     ]
     if pool:
@@ -341,19 +344,25 @@ def persist(state: dict[str, object]) -> dict[str, object]:
         draft_html=state.get("draft_html"),
         synthetic=message.synthetic or deps.bundle.synthetic,
     )
-    deps.repo.save_message(message.model_dump(mode="json"))
-    deps.repo.save_decision(decision)
-    for flag in decision.risk_flags:
-        deps.repo.add_guard_event(
-            GuardEvent(
-                message_id=message.message_id,
-                flag=flag,
-                detail=flag,
-                prompt_version=decision.prompt_version,
-                model=decision.model_name,
-                created_at=datetime.now(UTC),
-            )
+    # 询盘、决策、红线事件一次写入（契约 R-03 / P-03）。
+    # 内存实现用同一把锁保证中间态不可见；
+    # Postgres 实现放进同一事务，失败整体回滚，不会留下"有决策没红线"的审计缺口。
+    guard_events = [
+        GuardEvent(
+            message_id=message.message_id,
+            flag=flag,
+            detail=flag,
+            prompt_version=decision.prompt_version,
+            model=decision.model_name,
+            created_at=datetime.now(UTC),
         )
+        for flag in decision.risk_flags
+    ]
+    deps.repo.persist_decision(
+        message_payload=message.model_dump(mode="json"),
+        decision=decision,
+        guard_events=guard_events,
+    )
     return {"decision": decision}
 
 
@@ -373,7 +382,11 @@ def _guard_once(state: dict[str, object], draft: str) -> tuple[list[str], str, s
         sku=found.sku,
         lead_time_days=found.lead_time_days,
         customer=customer,
-        other_names=[item.company_name or "" for item in deps.repo.customers if item.company_name != customer.company_name],
+        other_names=[
+            item.company_name or ""
+            for item in deps.repo.list_customers()
+            if item.company_name != customer.company_name
+        ],
         profile=deps.profiles.get(customer.country_code, {}),
         sanctions_countries=set(deps.sanctions.get("countries", [])),
         hs_code=found.hs_code,

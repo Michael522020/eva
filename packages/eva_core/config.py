@@ -22,6 +22,21 @@ class Settings(BaseSettings):
     database_url: str = "postgresql://eva:eva@localhost:5432/eva"
     redis_url: str = "redis://localhost:6379/0"
 
+    # 仓储实现。postgres 不可达时进程启动失败，不静默退回内存（契约 R-07）。
+    repository_backend: str = "memory"
+    db_pool_size: int = Field(default=20, ge=1, le=100)
+    db_connect_timeout: float = Field(default=5.0, gt=0)
+
+    # 背压参数（契约 Q-01~Q-06）。
+    # 模型并发上限默认 8，与契约 §2.2 并发矩阵一致；
+    # 闸门容量必须与模型并发一致，否则排队请求会在模型层二次堆积。
+    max_concurrent_messages: int = Field(default=8, ge=1, le=256)
+    queue_maxsize: int = Field(default=1000, ge=1, le=100000)
+    queue_wait_seconds: float = Field(default=5.0, gt=0)
+    queue_workers: int = Field(default=2, ge=1, le=32)
+    # 峰值转异步的阈值（条/分钟）。对齐 API.md §7.2 的 30 条/分钟。
+    peak_threshold_per_minute: int = Field(default=30, ge=1, le=100000)
+
     auto_send_enabled: bool = False
     auto_send_min_confidence: float = 0.85
     synthetic_data: bool = True

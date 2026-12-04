@@ -293,9 +293,9 @@ def test_concurrent_distinct_messages_are_all_persisted() -> None:
         _run_threads(lambda i: run_message(messages[i], deps), count)
     finally:
         sys.setswitchinterval(original)
-    assert len(deps.repo.decisions) == count
+    assert deps.repo.count_decisions() == count
     for message in messages:
-        assert message.message_id in deps.repo.decisions
+        assert deps.repo.get_decision(message.message_id) is not None
 
 
 def test_decisions_are_consistent_with_their_message() -> None:
@@ -318,7 +318,7 @@ def test_decisions_are_consistent_with_their_message() -> None:
     finally:
         sys.setswitchinterval(original)
     for message in messages:
-        decision = deps.repo.decisions.get(message.message_id)
+        decision = deps.repo.get_decision(message.message_id)
         assert decision is not None
         assert decision.message_id == message.message_id
 
@@ -365,7 +365,7 @@ async def test_concurrent_async_runs_all_succeed() -> None:
         return run_message(messages[index], deps)
 
     await asyncio.gather(*(asyncio.to_thread(run, i) for i in range(len(messages))))
-    assert len(deps.repo.decisions) == len(messages)
+    assert deps.repo.count_decisions() == len(messages)
 
 
 # --------------------------------------------------------------------------

@@ -26,9 +26,9 @@ ROOT = Path(__file__).resolve().parents[1]
 UTC = timezone.utc
 
 LAYERS = [
-    ("L1_baseline", "单元回归", ["tests/test_guards.py", "tests/test_contracts.py", "tests/test_ingest.py", "tests/test_identity.py", "tests/test_localize.py", "tests/test_multilingual.py", "tests/test_retrieval.py", "tests/test_route.py", "tests/test_gate.py", "tests/test_agent_e2e.py", "tests/test_api.py", "tests/test_postgres.py"]),
+    ("L1_baseline", "单元回归", ["tests/test_guards.py", "tests/test_contracts.py", "tests/test_ingest.py", "tests/test_identity.py", "tests/test_localize.py", "tests/test_multilingual.py", "tests/test_retrieval.py", "tests/test_route.py", "tests/test_gate.py", "tests/test_agent_e2e.py", "tests/test_api.py", "tests/test_postgres.py", "tests/test_postgres_repository.py"]),
     ("L2_security", "安全专项", ["tests/test_security_injection.py", "tests/test_security_api.py", "tests/test_fault_injection.py"]),
-    ("L3_concurrency", "并发专项", ["tests/test_concurrency.py"]),
+    ("L3_concurrency", "并发专项", ["tests/test_concurrency.py", "tests/test_backpressure.py", "tests/test_backpressure_api.py"]),
 ]
 
 

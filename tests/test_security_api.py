@@ -92,9 +92,9 @@ def test_authorization_failure_is_audited(client: TestClient) -> None:
     """鉴权失败必须留痕：谁、何时、想干什么、被拒了。"""
     from apps.api.main import deps
 
-    before = len(deps.repo.access_logs)
+    before = deps.repo.count_access_logs()
     client.get("/api/admin/kill-switch")
-    entries = deps.repo.access_logs[before:]
+    entries = deps.repo.list_access_logs(limit=10000)[before:]
     assert entries, "鉴权失败没有留下审计记录"
     entry = entries[-1]
     assert entry["status"] in (401, 403)

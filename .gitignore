@@ -13,3 +13,4 @@ apps/console/out/
 .DS_Store
 evals/runs/*.json
 !evals/runs/.gitkeep
+reports/

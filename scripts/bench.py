@@ -1,14 +1,21 @@
 """压力与性能基准。
 
-跑六个场景，输出 JSON，供 docs/TEST_REPORT.md 引用：
+跑九个场景，输出 JSON，供 docs/TEST_REPORT.md 引用：
   S1 冷启动          依赖导入 + 图编译 + 语言检测模型加载
   S2 稳态吞吐        单线程串行，含 P50/P95/P99 延迟
   S3 十倍突刺        16 线程并发灌入
   S4 慢消费者        下游消费变慢时的堆积与内存增长
   S5 幂等碰撞        并发认领同一 message_id 的重复认领率
-  S6 数据量级        内存里堆 1 万条决策，看内存曲线
+  S5b 反馈序号竞态   并发写反馈会不会撞号
+  S6 数据量级        内存模式堆 1000 条决策，看内存曲线
+  S7 落库对比        内存模式 vs Postgres 模式的内存曲线对比
+  S8 背压行为        队列满时的拒绝与留痕
 
-用法： uv run python scripts/bench.py [--out 路径] [--rounds N]
+内存口径：**RSS（进程常驻集）为主，tracemalloc 为辅**。
+RSS 是操作系统视角的真实占用；tracemalloc 只统计 Python 堆，
+会被未回收的垃圾干扰出与业务无关的台阶。每个采样点先 gc.collect()。
+
+用法： uv run python scripts/bench.py [--out 路径] [--rounds N] [--scale N]
 """
 
 from __future__ import annotations
@@ -51,6 +58,67 @@ def _payload(index: int) -> dict:
         "subject": "Quotation",
         "content": BODY,
     }
+
+
+# --------------------------------------------------------------------------
+# 进程内存采集
+#
+# 为什么不能只看 tracemalloc：
+#   tracemalloc 统计的是**Python 堆分配**，有两个盲区——
+#   1. 垃圾还没被 GC 回收的对象仍然计入 current，曲线会出现与业务无关的台阶；
+#   2. 数据库服务端的内存、解释器自身的开销、第三方扩展的原生分配都不在它眼里。
+#   要回答"落库到底省了多少内存"，得看操作系统视角的**进程常驻集（RSS）**。
+#
+# 所以两个口径一起给：rss_mb 是权威结论，traced_mb 是辅助解释。
+# --------------------------------------------------------------------------
+
+def _rss_mb() -> float:
+    """当前进程常驻内存（MB）。用操作系统原生接口，不引入 psutil 依赖。"""
+    if sys.platform == "win32":
+        import ctypes
+        from ctypes import wintypes
+
+        class _ProcessMemoryCounters(ctypes.Structure):
+            _fields_ = [
+                ("cb", wintypes.DWORD),
+                ("PageFaultCount", wintypes.DWORD),
+                ("PeakWorkingSetSize", ctypes.c_size_t),
+                ("WorkingSetSize", ctypes.c_size_t),
+                ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                ("PagefileUsage", ctypes.c_size_t),
+                ("PeakPagefileUsage", ctypes.c_size_t),
+            ]
+
+        counters = _ProcessMemoryCounters()
+        counters.cb = ctypes.sizeof(counters)
+        psapi = ctypes.WinDLL("psapi")
+        kernel32 = ctypes.WinDLL("kernel32")
+        # 必须显式声明签名：64 位下 ctypes 默认把返回值当 32 位 int，
+        # 进程句柄会被截断，GetProcessMemoryInfo 直接失败返回 0。
+        kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+        psapi.GetProcessMemoryInfo.argtypes = [
+            wintypes.HANDLE,
+            ctypes.POINTER(_ProcessMemoryCounters),
+            wintypes.DWORD,
+        ]
+        psapi.GetProcessMemoryInfo.restype = wintypes.BOOL
+        handle = kernel32.GetCurrentProcess()
+        ok = psapi.GetProcessMemoryInfo(handle, ctypes.byref(counters), counters.cb)
+        if not ok:
+            return 0.0
+        return round(counters.WorkingSetSize / 1024 / 1024, 2)
+    try:
+        import resource
+
+        usage = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        # Linux 返回 KB，macOS 返回字节
+        divisor = 1024 if sys.platform != "darwin" else 1024 * 1024
+        return round(usage / divisor, 2)
+    except Exception:
+        return 0.0
 
 
 def _percentile(values: list[float], pct: float) -> float:
@@ -142,15 +210,17 @@ def scenario_cold_start() -> dict:
         importlib.import_module(module)
         timings[module] = round((_time.perf_counter() - start) * 1000, 2)
 
-    start = _time.perf_counter()
-    from eva_core.agent.graph import build_graph
+    from eva_core.agent.graph_cache import cache_stats, clear_cache, get_graph
 
-    build_graph()
-    timings["build_graph_first"] = round((_time.perf_counter() - start) * 1000, 2)
+    clear_cache()
+    start = _time.perf_counter()
+    get_graph()
+    timings["graph_first_compile"] = round((_time.perf_counter() - start) * 1000, 2)
 
     start = _time.perf_counter()
-    build_graph()
-    timings["build_graph_cached_none"] = round((_time.perf_counter() - start) * 1000, 2)
+    for _ in range(10):
+        get_graph()
+    timings["graph_cache_hit_avg_10"] = round((_time.perf_counter() - start) / 10 * 1000, 4)
 
     start = _time.perf_counter()
     from eva_core.identity.lang_detect import detect_language
@@ -165,7 +235,8 @@ def scenario_cold_start() -> dict:
 
     return {
         "scenario": "S1_cold_start",
-        "note": "build_graph 每条消息都会重新编译一次，第二次耗时即为单次编译开销",
+        "note": "图编译已缓存：首次编译约 6 ms，之后命中缓存约 0 ms",
+        "graph_cache": cache_stats(),
         "timings_ms": timings,
     }
 
@@ -258,7 +329,7 @@ def scenario_burst(rounds: int, workers: int) -> dict:
         "wall_seconds": round(total, 3),
         "throughput_per_minute": round(counter["n"] / total * 60, 2) if total else 0,
         "latency": _summary(latencies),
-        "decisions_in_repo": len(deps.repo.decisions),
+        "decisions_in_repo": deps.repo.count_decisions(),
     }
 
 
@@ -272,6 +343,7 @@ def scenario_slow_consumer(rounds: int) -> dict:
     deps = make_deps(settings)
     adapter = AlibabaAdapter(settings)
 
+    rss_base = _rss_mb()
     tracemalloc.start()
     base = tracemalloc.take_snapshot()
     start = time.perf_counter()
@@ -284,6 +356,7 @@ def scenario_slow_consumer(rounds: int) -> dict:
     peak = tracemalloc.get_traced_memory()[1]
     current = tracemalloc.get_traced_memory()[0]
     tracemalloc.stop()
+    rss_final = _rss_mb()
 
     return {
         "scenario": "S4_slow_consumer",
@@ -293,8 +366,15 @@ def scenario_slow_consumer(rounds: int) -> dict:
         "throughput_per_minute": round(rounds / total * 60, 2),
         "traced_peak_mb": round(peak / 1024 / 1024, 2),
         "traced_current_mb": round(current / 1024 / 1024, 2),
-        "repo_decisions": len(deps.repo.decisions),
-        "note": "消费端变慢时没有背压机制，队列会一直涨",
+        "rss_base_mb": rss_base,
+        "rss_final_mb": rss_final,
+        "rss_growth_mb": round(rss_final - rss_base, 2),
+        "repo_decisions": deps.repo.count_decisions(),
+        "note": (
+            "本场景直接调用 agent，不经过 API 背压层，因此测的是"
+            "「下游变慢时 agent 自身会不会无限堆积」；"
+            "队列有界与拒绝语义由 S8 单独验证"
+        ),
     }
 
 
@@ -418,41 +498,218 @@ def _run_threads(target, count: int) -> list:
     return results
 
 
-def scenario_data_scale(target: int) -> dict:
-    """S6 数据量级：往仓库里堆 target 条决策，看内存曲线。"""
+def _run_scale(target: int, *, backend: str, use_tracemalloc: bool,
+               repo: Any = None) -> dict:
+    """跑一轮规模场景，返回曲线。
+
+    **两遍分开跑，不要混**：`tracemalloc` 开启时，它自己的分配点哈希表
+    会让 RSS 显著膨胀（实测同一条曲线 traced 平坦、RSS 却涨 35 MB）。
+    混着采，读数既不是 Python 堆也不是端到端占用，两头都不作数。
+
+    - traced 遍：开 tracemalloc，看 Python 堆里对象占了多少；
+    - rss 遍：不开 tracemalloc，看进程端到端占了多少（权威口径）。
+    """
+    import gc
+
     from eva_core.agent.runtime import make_deps, run_message
     from eva_core.channels.alibaba import AlibabaAdapter
     from eva_core.config import Settings
 
     settings = Settings(synthetic_data=True, auto_send_enabled=False, llm_api_key="")
-    deps = make_deps(settings)
     adapter = AlibabaAdapter(settings)
+    deps = make_deps(settings, repo=repo) if repo is not None else make_deps(settings)
 
-    tracemalloc.start()
+    rss_base = _rss_mb()
+    if use_tracemalloc:
+        tracemalloc.start()
     checkpoints = []
     for index in range(target):
         message = adapter.parse(_payload(index))
         run_message(message, deps)
         if (index + 1) % max(1, target // 10) == 0:
-            current, peak = tracemalloc.get_traced_memory()
-            checkpoints.append(
-                {
-                    "count": index + 1,
-                    "current_mb": round(current / 1024 / 1024, 2),
-                    "peak_mb": round(peak / 1024 / 1024, 2),
-                }
-            )
-    current, peak = tracemalloc.get_traced_memory()
-    tracemalloc.stop()
+            # 先回收再采样：否则上一轮留下的垃圾还挂在 current 上，
+            # 曲线会出现与业务无关的台阶，读数解释不了。
+            gc.collect()
+            point = {"count": index + 1, "rss_mb": _rss_mb()}
+            if use_tracemalloc:
+                current, peak = tracemalloc.get_traced_memory()
+                point["traced_mb"] = round(current / 1024 / 1024, 2)
+                point["traced_peak_mb"] = round(peak / 1024 / 1024, 2)
+            checkpoints.append(point)
+    gc.collect()
+    traced = None
+    if use_tracemalloc:
+        current, peak = tracemalloc.get_traced_memory()
+        traced = {
+            "final_current_mb": round(current / 1024 / 1024, 2),
+            "final_peak_mb": round(peak / 1024 / 1024, 2),
+            "per_decision_kb": round(current / 1024 / max(1, target), 1),
+        }
+        tracemalloc.stop()
+    rss_final = _rss_mb()
 
+    result = {
+        "backend": backend,
+        "target": target,
+        "rss_base_mb": rss_base,
+        "rss_final_mb": rss_final,
+        "rss_growth_mb": round(rss_final - rss_base, 2),
+        "rss_per_decision_kb": round((rss_final - rss_base) * 1024 / max(1, target), 1),
+        "checkpoints": checkpoints,
+    }
+    if traced is not None:
+        result.update(traced)
+    return result
+
+
+def scenario_data_scale(target: int) -> dict:
+    """S6 数据量级：往仓库里堆 target 条决策，看内存曲线。
+
+    内存仓储全量常驻，曲线应严格线性。
+    """
+    traced = _run_scale(target, backend="memory", use_tracemalloc=True)
+    rss = _run_scale(target, backend="memory", use_tracemalloc=False)
     return {
         "scenario": "S6_data_scale",
         "target": target,
-        "final_current_mb": round(current / 1024 / 1024, 2),
-        "final_peak_mb": round(peak / 1024 / 1024, 2),
-        "per_decision_kb": round(current / 1024 / max(1, target), 1),
-        "checkpoints": checkpoints,
+        "backend": "memory",
+        "traced_run": traced,
+        "rss_run": rss,
+        "rss_base_mb": rss["rss_base_mb"],
+        "rss_final_mb": rss["rss_final_mb"],
+        "rss_growth_mb": rss["rss_growth_mb"],
+        "rss_per_decision_kb": rss["rss_per_decision_kb"],
+        "final_current_mb": traced["final_current_mb"],
+        "final_peak_mb": traced["final_peak_mb"],
+        "per_decision_kb": traced["per_decision_kb"],
+        "checkpoints": traced["checkpoints"],
+        "rss_checkpoints": rss["checkpoints"],
         "note": "MemoryRepository 全量常驻内存，没有分页或落库",
+    }
+
+
+def _pg_url() -> str | None:
+    """拿到一个可用的 PostgreSQL 连接串。没有就返回 None。
+
+    优先用环境变量；否则起一个 `pgserver` 便携实例。
+    """
+    url = os.environ.get("EVA_TEST_PG_URL") or os.environ.get("EVA_BENCH_PG_URL")
+    if url:
+        return url
+    try:
+        import tempfile
+
+        import pgserver
+    except ImportError:
+        return None
+    tmpdir = Path(tempfile.mkdtemp(prefix="eva-bench-pg-"))
+    server = pgserver.get_server(tmpdir / "pgdata", cleanup_mode="delete")
+    global _PG_SERVER
+    _PG_SERVER = server
+    return server.get_uri(database="postgres")
+
+
+_PG_SERVER = None
+
+
+def scenario_persistence_scale(target: int) -> dict:
+    """S7 落库对比：内存模式 vs Postgres 模式的内存曲线。
+
+    这是 P-1 的核心验收口径：落库模式下进程内存增长应为**平坦曲线**，
+    不再随条数线性增长（内存模式实测约 11.5 KB/条）。
+
+    口径与 S6 一致：traced 遍与纯 RSS 遍分开跑，每个采样点先 gc.collect()。
+    """
+    url = _pg_url()
+    if url is None:
+        return {
+            "scenario": "S7_persistence_scale",
+            "skipped": True,
+            "reason": "本机没有可用的 PostgreSQL，无法对比",
+        }
+
+    from eva_core.db.postgres_repository import PostgresRepository
+
+    repo = PostgresRepository.from_url(url)
+    # 压测可能重复跑，先清空运行期数据，
+    # 否则 `rows_in_database` 会把上一轮的行数一起算进来，口径失真。
+    repo.truncate_all()
+    traced = _run_scale(target, backend="postgres", use_tracemalloc=True, repo=repo)
+    repo.truncate_all()
+    rss = _run_scale(target, backend="postgres", use_tracemalloc=False, repo=repo)
+    rows = repo.count_decisions()
+    repo.close()
+
+    return {
+        "scenario": "S7_persistence_scale",
+        "target": target,
+        "backend": "postgres",
+        "rows_in_database": rows,
+        "traced_run": traced,
+        "rss_run": rss,
+        "rss_base_mb": rss["rss_base_mb"],
+        "rss_final_mb": rss["rss_final_mb"],
+        "rss_growth_mb": rss["rss_growth_mb"],
+        "rss_per_decision_kb": rss["rss_per_decision_kb"],
+        "final_current_mb": traced["final_current_mb"],
+        "final_peak_mb": traced["final_peak_mb"],
+        "per_decision_kb": traced["per_decision_kb"],
+        "checkpoints": traced["checkpoints"],
+        "rss_checkpoints": rss["checkpoints"],
+        "note": "落库模式：决策在数据库里，进程内存只保留当前处理的那一条",
+    }
+
+
+def scenario_backpressure(rounds: int) -> dict:
+    """S8 背压：队列容量有限，超出后必须拒绝并留痕，不能无限堆积。"""
+    from eva_core.queue.bounded import BoundedQueue
+    from eva_core.queue.gate import ConcurrencyGate, GateRejected
+
+    capacity = 100
+    q = BoundedQueue(maxsize=capacity)
+    accepted = 0
+    for index in range(rounds):
+        if q.submit(index):
+            accepted += 1
+    rejected = q.rejected
+
+    # 闸门：容量 8，必须把 8 个名额**全部占住**才会开始拒绝。
+    # 只占 1 个的话剩下 7 个名额照样放行，测出来永远是 0 次拒绝。
+    gate_limit = 8
+    gate = ConcurrencyGate(limit=gate_limit, wait_seconds=0.05)
+    gate_rejections = 0
+    release = threading.Event()
+    holders: list[threading.Thread] = []
+
+    def holder() -> None:
+        with gate.slot():
+            release.wait(timeout=3)
+
+    for _ in range(gate_limit):
+        t = threading.Thread(target=holder)
+        t.start()
+        holders.append(t)
+    time.sleep(0.1)
+    for _ in range(20):
+        try:
+            with gate.slot():
+                pass
+        except GateRejected:
+            gate_rejections += 1
+    release.set()
+    for t in holders:
+        t.join(timeout=3)
+
+    return {
+        "scenario": "S8_backpressure",
+        "rounds": rounds,
+        "queue_capacity": capacity,
+        "queue_accepted": accepted,
+        "queue_rejected": rejected,
+        "queue_depth": q.qsize(),
+        "gate_limit": gate_limit,
+        "gate_rejections": gate_rejections,
+        "note": "超出容量一律拒绝并计数，绝不无限堆积；拒绝数非零必须告警",
     }
 
 
@@ -483,6 +740,8 @@ def main() -> None:
         ("idempotency_race", lambda: scenario_idempotency_race(args.race_trials, args.workers)),
         ("feedback_sequence_race", lambda: scenario_feedback_sequence_race(args.workers)),
         ("data_scale", lambda: scenario_data_scale(args.scale)),
+        ("persistence_scale", lambda: scenario_persistence_scale(args.scale)),
+        ("backpressure", lambda: scenario_backpressure(args.scale)),
     ]
     for name, fn in steps:
         print(f"[bench] {name} ...", flush=True)

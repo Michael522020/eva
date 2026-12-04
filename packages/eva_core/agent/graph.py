@@ -66,19 +66,31 @@ class AgentState(TypedDict, total=False):
     decision: Any
 
 
+def _node_functions() -> dict[str, Any]:
+    """节点名 → 节点函数。
+
+    图构建与缓存指纹共用这一份映射，避免两处各写一遍、改了一处忘了另一处。
+    """
+    return {
+        "normalize": normalize,
+        "classify_intent": classify_intent,
+        "score_lead": score_lead,
+        "match_customer": match_customer,
+        "retrieve": retrieve_node,
+        "plan": plan,
+        "draft": draft,
+        "localize": localize_node,
+        "guard": guard_node,
+        "route": route,
+        "persist": persist,
+    }
+
+
 def build_graph():
     graph = StateGraph(AgentState)
-    graph.add_node("normalize", normalize)
-    graph.add_node("classify_intent", classify_intent)
-    graph.add_node("score_lead", score_lead)
-    graph.add_node("match_customer", match_customer)
-    graph.add_node("retrieve", retrieve_node)
-    graph.add_node("plan", plan)
-    graph.add_node("draft", draft)
-    graph.add_node("localize", localize_node)
-    graph.add_node("guard", guard_node)
-    graph.add_node("route", route)
-    graph.add_node("persist", persist)
+    nodes = _node_functions()
+    for name in NODE_ORDER:
+        graph.add_node(name, nodes[name])
     graph.set_entry_point("normalize")
     for current, nxt in zip(NODE_ORDER, NODE_ORDER[1:]):
         graph.add_edge(current, nxt)

@@ -12,9 +12,10 @@ from __future__ import annotations
 
 import json
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from datetime import datetime
 from difflib import unified_diff
-from typing import Annotated
+from typing import Annotated, Any
 from zoneinfo import ZoneInfo
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
@@ -26,9 +27,12 @@ from eva_core.agent.run import load_sample
 from eva_core.agent.runtime import make_deps, run_message
 from eva_core.channels.alibaba import AlibabaAdapter
 from eva_core.config import load_settings
-from eva_core.contracts.models import Action, ReviewFeedback
+from eva_core.contracts.models import Action, InboundMessage, ReviewFeedback
 from eva_core.ingest.dedupe import build_dedupe
 from eva_core.logging import configure_logging, get_logger
+from eva_core.queue.gate import GateRejected
+from eva_core.queue.peak import PeakDetector
+from eva_core.queue.worker import QueueWorker
 from eva_core.security.auth import (
     AuthError,
     Permission,
@@ -45,6 +49,11 @@ log = get_logger("eva.api")
 MAX_BODY_BYTES = 1024 * 1024
 # 打回理由缺省值。固定枚举里的「其他」，保证反馈分布仍然可统计。
 DEFAULT_REJECT_REASON = "其他"
+# 列表类接口的返回上限。契约 R-02：查询必须分页，不能一次拉全量。
+# 看板和审阅队列都要翻页，否则"落库"只是把内存问题挪到了数据库查询里。
+REVIEW_QUEUE_LIMIT = 200
+GUARD_EVENT_LIMIT = 500
+FEEDBACK_DASHBOARD_LIMIT = 1000
 
 configure_logging()
 settings = load_settings()
@@ -59,6 +68,31 @@ app.add_middleware(
 app.state.deps = deps
 app.state.dedupe = build_dedupe(settings.redis_url)
 app.state.started_at = datetime.now(UTC)
+# 峰值判定与异步队列（契约 Q-01~Q-06）。
+app.state.peak = PeakDetector(settings.peak_threshold_per_minute)
+# worker 在 startup 里创建：处理函数定义在下方，
+# 模块顶层就构造会撞上"名字还没定义"。
+app.state.worker = None
+
+
+@dataclass
+class QueuedMessage:
+    """队列里的一件。
+
+    带着线程锁走：worker 处理完才释放，保证同一会话的件按顺序处理。
+    """
+
+    message: InboundMessage
+    thread_id: str = ""
+
+
+def _process_queued(item: QueuedMessage) -> None:
+    """worker 的处理函数：跑一条询盘，处理完释放线程锁。"""
+    try:
+        run_message(item.message, deps)
+    finally:
+        if item.thread_id:
+            app.state.dedupe.release_thread(item.thread_id)
 
 
 class ReviewBody(BaseModel):
@@ -112,13 +146,31 @@ class WebhookPayload(BaseModel):
 @app.on_event("startup")
 def preload_samples() -> None:
     sample_dir = repo_root() / "docs" / "inbound_samples"
+    if deps.queue is not None:
+        app.state.worker = QueueWorker(
+            deps.queue,
+            _process_queued,
+            count=settings.queue_workers,
+        )
+        app.state.worker.start()
     if not sample_dir.is_dir():
         return
     for path in sorted(sample_dir.glob("*.json")):
         message = load_sample(path, settings)
-        if message.message_id in deps.repo.decisions:
+        if deps.repo.get_decision(message.message_id) is not None:
             continue
         run_message(message, deps)
+
+
+@app.on_event("shutdown")
+def stop_worker() -> None:
+    """关停时停 worker。
+
+    不停的话，进程退出时队列里未处理的件直接消失——
+    那些件渠道已经收到 202，以为处理了。
+    """
+    if app.state.worker is not None:
+        app.state.worker.stop(timeout=5.0)
 
 
 @app.middleware("http")
@@ -190,12 +242,36 @@ def healthz() -> dict[str, object]:
         "status": "ok",
         "synthetic_data": settings.synthetic_data,
         "auto_send_enabled": settings.auto_send_enabled and not settings.force_auto_send_off() and not deps.kill_switch.global_off,
+        "repository": settings.repository_backend,
+        "backpressure": _backpressure_stats(),
     }
 
 
+def _backpressure_stats() -> dict[str, object]:
+    """背压指标。被拒绝的件数非零就必须告警——那代表有件没进系统。"""
+    stats: dict[str, object] = {"peak": app.state.peak.stats()}
+    if deps.queue is not None:
+        stats["queue"] = deps.queue.stats()
+    if deps.gate is not None:
+        stats["gate"] = deps.gate.stats()
+    if app.state.worker is not None:
+        stats["worker"] = app.state.worker.stats()
+    return stats
+
+
 @app.post("/webhooks/alibaba")
-async def alibaba_webhook(request: Request, payload: WebhookPayload) -> dict[str, object]:
-    """接入端点：验签用渠道密钥，不查账号（A-02）。"""
+async def alibaba_webhook(request: Request, payload: WebhookPayload) -> Response:
+    """接入端点：验签用渠道密钥，不查账号（A-02）。
+
+    响应语义是**混合模式**（`docs/API.md` §7.2 与 §2.1 的落地口径）：
+
+    - 正常期：同步处理，返回 HTTP 200 与决策本体；
+    - 峰值期（超阈值）或并发闸门已满：转入有界队列，返回 HTTP 202 与 `message_id`；
+    - 队列也满：返回 HTTP 429 与 `Retry-After`，**不丢件**（由渠道重投）。
+
+    正常期保持同步返回，是为了不破坏已在跑的调用方——
+    现有集成方都按"POST 完就拿到 decision"写的。
+    """
     raw = await request.body()
     if len(raw) > MAX_BODY_BYTES:
         raise HTTPException(status_code=413, detail="请求体过大")
@@ -205,26 +281,77 @@ async def alibaba_webhook(request: Request, payload: WebhookPayload) -> dict[str
         raise HTTPException(status_code=401, detail="签名无效")
     message = adapter.parse(payload.model_dump(mode="json"))
     if not app.state.dedupe.claim_message(message.message_id):
-        return {"duplicate": True}
+        return JSONResponse(status_code=200, content={"duplicate": True})
     thread = message.channel_thread_id or ""
     if thread and not app.state.dedupe.acquire_thread(thread):
-        return {"duplicate": True}
+        return JSONResponse(status_code=200, content={"duplicate": True})
+
+    # 峰值期不硬扛：直接转异步队列。
+    # 同步处理要占住并发名额，名额满了就该让路，而不是让请求方干等。
+    if app.state.peak.should_defer():
+        return _enqueue(message, thread)
+
+    gate = deps.gate
     try:
-        decision = run_message(message, deps)
+        if gate is None:
+            decision = run_message(message, deps)
+        else:
+            try:
+                with gate.slot():
+                    decision = run_message(message, deps)
+            except GateRejected as exc:
+                # 并发已满：转异步，不丢件
+                log.warning("并发已满，转入异步队列", message_id=message.message_id)
+                return _enqueue(message, thread, retry_after=exc.wait_seconds)
     except Exception as exc:
         log.error("询盘处理失败", message_id=message.message_id, error=type(exc).__name__)
-        raise HTTPException(status_code=500, detail="处理失败") from exc
-    finally:
+        # 处理失败要放开线程锁，否则这个会话的后续消息会被永久挡住
         if thread:
             app.state.dedupe.release_thread(thread)
-    return json.loads(decision.model_dump_json())
+        raise HTTPException(status_code=500, detail="处理失败") from exc
+    if thread:
+        app.state.dedupe.release_thread(thread)
+    return JSONResponse(status_code=200, content=json.loads(decision.model_dump_json()))
+
+
+def _enqueue(message: Any, thread: str = "", retry_after: float | None = None) -> Response:
+    """把询盘转入有界队列。
+
+    队列满时返回 429 并带 `Retry-After`，让渠道稍后重投。
+    绝不静默丢弃——丢了就再也回不来了。
+
+    线程锁随件一起进队列，由 worker 处理完再释放。
+    提前释放会让同一会话的下一条消息与本条并发处理，
+    顺序乱了，草稿可能基于旧上下文生成。
+    """
+    queue_ = deps.queue
+    if queue_ is None:
+        if thread:
+            app.state.dedupe.release_thread(thread)
+        raise HTTPException(status_code=503, detail="处理队列未就绪")
+    if not queue_.submit(QueuedMessage(message=message, thread_id=thread)):
+        log.error("队列已满，请求被拒绝", message_id=message.message_id)
+        # 队列满 → 件没进去，线程锁必须在这里还回去，
+        # 否则渠道重投时会被自己的线程锁挡住，永远进不来。
+        if thread:
+            app.state.dedupe.release_thread(thread)
+        headers = {"Retry-After": str(max(1, int(retry_after or 5)))}
+        return JSONResponse(
+            status_code=429,
+            content={"detail": "处理队列已满，请稍后重试", "message_id": message.message_id},
+            headers=headers,
+        )
+    return JSONResponse(
+        status_code=202,
+        content={"accepted": True, "message_id": message.message_id},
+    )
 
 
 @app.get("/api/review/queue")
 def review_queue(principal: Principal = Depends(_principal(Permission.review_read))) -> dict[str, object]:
     items = []
-    for decision in deps.repo.decisions.values():
-        message = deps.repo.messages.get(decision.message_id, {})
+    for decision in deps.repo.list_decisions(limit=REVIEW_QUEUE_LIMIT):
+        message = deps.repo.get_message(decision.message_id) or {}
         items.append(
             {
                 "message_id": decision.message_id,
@@ -281,7 +408,7 @@ def review_action(
     allowed = {"accept", "edit", "regenerate", "escalate", "spam"}
     if action not in allowed:
         raise HTTPException(status_code=400, detail="不支持的动作")
-    decision = deps.repo.decisions.get(message_id)
+    decision = deps.repo.get_decision(message_id)
     if decision is None:
         raise HTTPException(status_code=404, detail="找不到草稿")
     final = body.draft_final if action == "edit" else decision.draft_text
@@ -293,8 +420,14 @@ def review_action(
     reason = body.reject_reason
     if action in {"escalate", "spam"} and not reason:
         reason = DEFAULT_REJECT_REASON
+    if action == "spam":
+        # 标记垃圾必须真的拦住：动作改成 reject，并留痕。
+        # 必须在写库之前改，改完再落库——否则库里存的还是旧动作。
+        decision.action = Action.reject
+        decision.risk_flags = list(decision.risk_flags) + ["spam_marked"]
+        decision.reason = f"{decision.reason}；已标记为垃圾".strip("；")
     try:
-        item = deps.repo.add_feedback(
+        item = deps.repo.apply_feedback(
             ReviewFeedback(
                 message_id=message_id,
                 reviewer=body.reviewer,
@@ -307,15 +440,11 @@ def review_action(
                 intent=decision.intent.value if decision.intent else "price",
                 prompt_version=decision.prompt_version,
                 created_at=datetime.now(UTC),
-            )
+            ),
+            decision=decision,
         )
     except ValidationError as exc:
         raise HTTPException(status_code=400, detail="打回理由不在固定枚举内") from exc
-    if action == "spam":
-        # 标记垃圾必须真的拦住：动作改成 reject，件留在队列里可审计
-        decision.action = Action.reject
-        decision.risk_flags = list(decision.risk_flags) + ["spam_marked"]
-        decision.reason = f"{decision.reason}；已标记为垃圾".strip("；")
     return {"ok": True, "feedback_id": item.id, "channel": "占位渠道，已写入本地记录，未连接真实邮箱"}
 
 
@@ -327,16 +456,16 @@ def archive_d(
     """批量归档：真的把件移出队列，不是只统计一个数字。"""
     tier = (body.tier if body else "D") or "D"
     archived = 0
-    for message_id, decision in list(deps.repo.decisions.items()):
+    for decision in deps.repo.list_decisions(limit=REVIEW_QUEUE_LIMIT):
         if decision.tier and decision.tier.value == tier and decision.action.value != "reject":
-            deps.repo.archive_decision(message_id, decision)
+            deps.repo.archive_decision(decision.message_id, decision)
             archived += 1
     return {"archived": archived}
 
 
 @app.get("/api/dashboard")
 def dashboard(principal: Principal = Depends(_principal(Permission.dashboard_read))) -> dict[str, object]:
-    feedback = deps.repo.feedback
+    feedback = deps.repo.list_feedback(limit=FEEDBACK_DASHBOARD_LIMIT)
     accepts = sum(1 for item in feedback if item.action == "accept")
     edits = sum(1 for item in feedback if item.action == "edit")
     edit_rate = (edits / (accepts + edits)) if (accepts + edits) else None
@@ -348,10 +477,11 @@ def dashboard(principal: Principal = Depends(_principal(Permission.dashboard_rea
     return {
         "synthetic": settings.synthetic_data,
         "auto_send_enabled": False if settings.force_auto_send_off() or deps.kill_switch.global_off else settings.auto_send_enabled,
-        "queue_size": len(deps.repo.decisions),
-        "guard_events": len(deps.repo.guard_events),
+        "queue_size": deps.repo.count_decisions(only_pending=True),
+        "guard_events": deps.repo.count_guard_events(),
         "edit_rate": edit_rate,
         "reject_reason_top3": [{"reason": name, "count": count} for name, count in top],
+        "backpressure": _backpressure_stats(),
         "targets": {
             "首次响应时长P50": "< 3 分钟",
             "买家回复率": "55%",
@@ -367,7 +497,7 @@ def dashboard(principal: Principal = Depends(_principal(Permission.dashboard_rea
 @app.get("/api/audit/guard-events")
 def audit(principal: Principal = Depends(_principal(Permission.audit_read))) -> dict[str, object]:
     items = []
-    for event in deps.repo.guard_events:
+    for event in deps.repo.list_guard_events(limit=GUARD_EVENT_LIMIT):
         entry = {
             "message_id": event.message_id,
             "flag": event.flag,
