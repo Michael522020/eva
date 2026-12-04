@@ -271,12 +271,13 @@ eva/
 │   ├── 实施计划.md            Implementation plan
 │   ├── API.md                Interface contract
 │   ├── CONTRACT.md           Engineering contract
-│   ├── TEST_REPORT.md        Test report (scope, 170 cases, load results, defects, gates)
+│   ├── TEST_REPORT.md        Test report (scope, 218 cases, load results, defects, gates)
 │   ├── RELEASE_NOTES_v2.0.md Release notes for the V2.0 document set
-│   └── RELEASE_NOTES_v2.0.2.md Release notes for the gate-closing release
+│   ├── RELEASE_NOTES_v2.0.2.md Release notes for the gate-closing release
+│   └── RELEASE_NOTES_v2.1.0.md Release notes for the storage and backpressure release
 ├── scripts/
 │   ├── check_docs_consistency.py  Documentation consistency checker
-│   ├── bench.py              Load benchmark (six scenarios)
+│   ├── bench.py              Load benchmark (nine scenarios)
 │   └── run_test_suite.py     Four-layer test runner
 └── evals/runs/               Evaluation run records
 ```
@@ -378,7 +379,7 @@ A fonte única da verdade é [`docs/PRD.md`](docs/PRD.md) §26. Os que você mai
 | Todas as métricas do painel mostram zero | Falha na coleta | Métricas ausentes são rotuladas explicitamente; um 0 exibido é sempre um 0 real |
 | Todos os envios falham | Credenciais expiradas, janela de envio fechada ou acúmulo de mensagens em dead-letter | Verifique a tabela de dead-letter; observe que mensagens instantâneas só são enviadas entre 08:00 e 20:00 no horário local |
 | A avaliação fica vermelha de repente | Conflito na importação do corpus ou alteração de regra | Determine se é falha de asserção ou queda de pontuação — **nunca edite o conjunto de avaliação para deixá-la verde** |
-| Os dados somem após reiniciar | Ainda usando o repositório em memória | A V2.0 migra para Postgres; verifique se a migração foi aplicada |
+| Os dados somem após reiniciar | Ainda usando o repositório em memória | Defina `EVA_REPOSITORY=postgres` para gravar no banco; verifique se a migração foi aplicada |
 
 **Ordem de triagem**: classifique primeiro (entrada / geração / regras / roteamento / armazenamento), depois aja. Adivinhar entre camadas desperdiça tempo.
 
@@ -415,8 +416,9 @@ A fonte única da verdade é [`docs/PRD.md`](docs/PRD.md) §26. Os que você mai
 | [`docs/实施计划.md`](docs/实施计划.md) | Você quiser saber o que construir primeiro, as dependências, como cada portão é aprovado e a lista de verificação de lançamento |
 | [`docs/API.md`](docs/API.md) | Você estiver integrando com o serviço ou precisar dos códigos de erro e dos pontos de permissão |
 | [`docs/CONTRACT.md`](docs/CONTRACT.md) | **Antes de escrever código** — regras de dependência, invariantes, requisitos de teste, lista de revisão |
-| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | Você quer o relatório de testes completo: escopo, método, 170 casos, resultados de carga, os 19 defeitos e os gates de liberação |
+| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | Você quer o relatório de testes completo: escopo, método, 218 casos, resultados de carga, os 19 defeitos e os gates de liberação |
 | [`docs/RELEASE_NOTES_v2.0.2.md`](docs/RELEASE_NOTES_v2.0.2.md) | Você quer as notas da versão que fechou os oito gates: o que mudou, como implantá-la e o que ainda bloqueia uma liberação real |
+| [`docs/RELEASE_NOTES_v2.1.0.md`](docs/RELEASE_NOTES_v2.1.0.md) | Você quer as notas da versão que acrescentou persistência em banco, contrapressão e cache de grafo: o que mudou, como implantar e a semântica 202/429 |
 | [`scripts/check_docs_consistency.py`](scripts/check_docs_consistency.py) | Você alterou um documento e quer provar que ele ainda concorda com os demais |
 
 ---
@@ -436,7 +438,7 @@ A V2.0 cobre **24 melhorias** sobre a linha de base, em quatro camadas: 5 bloque
 | Geração | Esqueleto | Atualmente um template fixo; a V2.0 conecta o modelo do idioma alvo |
 | Regras de proteção | Majoritariamente funcionando | Doze regras implementadas e fail-closed; a cobertura da remoção de certificações precisa ser ampliada |
 | Localização | Parcial | O framework de oito passos existe; a tradução de termos e a saudação por momento do dia ainda não têm efeito |
-| Armazenamento | Em memória | A V2.0 migra para Postgres |
+| Armazenamento | Backend duplo | `EVA_REPOSITORY` escolhe memória ou Postgres; a v2.1.0 conecta o caminho Postgres de ponta a ponta |
 | Console de revisão | Funcionando | Fila e painel rodam; as métricas ainda precisam se tornar computações reais |
 | Avaliação | Esqueleto | O portão atual pontua com constantes; a V2.0 o reconstrói como uma suíte de três camadas |
 | Autorização | Nenhuma | A V2.0 adiciona o modelo de permissões de cinco papéis |
@@ -448,7 +450,7 @@ A V2.0 cobre **24 melhorias** sobre a linha de base, em quatro camadas: 5 bloque
 3. **As pontuações de avaliação não são critério de lançamento**: conjuntos sintéticos e gerados por reversão rodam otimistas diante de uma distribuição real. Os relatórios carregam esse aviso na primeira tela.
 4. **O contexto de múltiplos turnos cobre apenas uma conversa**: o histórico do cliente entre conversas ainda não é agregado.
 5. **O papel de auditor somente leitura não vê o corpo dos rascunhos**: isso é controle de acesso intencional, não um bug.
-6. **Os gates de código estão fechados, mas ainda não é um serviço de produção**: a versão v2.0.2 corrigiu todos os oito gates de liberação (G-1~G-8) — todos os endpoints de negócio estão autenticados, a verificação de assinatura de webhook está ligada por padrão, as duas corridas de concorrência foram fechadas e a tabela de padrões de injeção agora cobre 33 regras em dez idiomas. A suíte está verde: 170 casos, 0 falhas, 0 lacunas bloqueadas. O que ainda impede uma liberação real não é a segurança do código, mas as entradas que faltam: oito decisões exigem dados de negócio e credenciais reais (veja §14), e restam nove dívidas técnicas (armazenamento em memória, sem contrapressão, sem integração contínua, métricas do painel fixas em código). O relatório completo está em [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md); trate este código como um esqueleto endurecido, não como um serviço de produção.
+6. **Os gates de código estão fechados, mas ainda não é um serviço de produção**: a versão v2.0.2 corrigiu todos os oito gates de liberação (G-1~G-8) — todos os endpoints de negócio estão autenticados, a verificação de assinatura de webhook está ligada por padrão, as duas corridas de concorrência foram fechadas e a tabela de padrões de injeção agora cobre 33 regras em dez idiomas. A versão v2.1.0 acrescentou os três gates de escala (G-9~G-11): o grafo compilado fica em cache em vez de ser refeito a cada mensagem, o armazenamento pode persistir no Postgres e um consumidor lento esbarra em uma fila limitada em vez de fazê-la crescer sem limite. A suíte está verde: 218 casos, 0 falhas, 0 lacunas bloqueadas. O que ainda impede uma liberação real não é a segurança do código, mas as entradas que faltam: oito decisões exigem dados de negócio e credenciais reais (veja §14), e restam seis dívidas técnicas (sem integração contínua, métricas do painel fixas em código, a dependência de detecção de idioma de 241 MB e três menores). O relatório completo está em [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md); trate este código como um esqueleto endurecido, não como um serviço de produção.
 
 ### 13.4 Fora de escopo
 
@@ -478,7 +480,8 @@ Oito decisões ainda precisam de informação de fora deste repositório. Cada u
 ```bash
 uv sync
 uv run pytest -q                              # unit and contract tests
-python scripts/run_test_suite.py             # four layers + load benchmark (about 3.5 min)
+python -m pytest tests/test_postgres_repository.py -v   # real PostgreSQL integration
+python scripts/run_test_suite.py             # four layers + load benchmark (about 4 min)
 python scripts/bench.py                       # load benchmark only
 python scripts/check_docs_consistency.py --root .   # documentation consistency
 ```

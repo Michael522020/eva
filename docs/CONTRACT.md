@@ -12,6 +12,7 @@
 | 版本 | 日期 | 修订人 | 说明 |
 |---|---|---|---|
 | v1.0 | 2026-12-02 | 架构 | V2.0 工程契约初稿 |
+| v1.1 | 2026-12-04 | 架构 | 增量包 P-1：在 §1 下新增 §1.4 存储层接口契约（R-01~R-07）与 §1.5 队列与背压契约（Q-01~Q-06）；§2 及之后章节号不变 |
 
 ---
 
@@ -67,6 +68,71 @@ def route_action(*, risk_flags: list[str], customer: CustomerProfile,
 
 **接口纪律**：跨层传递的一切结构必须经 Pydantic 校验；模型不得在层间裸传 `dict`。
 
+### 1.4 存储层接口契约
+
+存储层对外只暴露一个协议。调用方**只依赖协议**，不依赖具体实现，也不直接访问实现内部的集合。
+
+```python
+class Repository(Protocol):
+    # ---- 写入 ----
+    def persist_decision(self, *, message_payload: dict[str, Any],
+                         decision: ReplyDecision,
+                         guard_events: Sequence[GuardEvent]) -> None: ...
+    def add_feedback(self, item: ReviewFeedback) -> ReviewFeedback: ...
+    def apply_feedback(self, item: ReviewFeedback, *,
+                       decision: ReplyDecision | None = None) -> ReviewFeedback: ...
+    def archive_decision(self, message_id: str, decision: ReplyDecision) -> None: ...
+    def record_access(self, entry: dict[str, Any]) -> None: ...
+    def add_failure(self, message_id: str, detail: str, attempts: int) -> None: ...
+    def save_few_shot(self, item: dict[str, Any]) -> None: ...
+    def save_outbound(self, record: dict[str, Any]) -> None: ...
+
+    # ---- 查询（必须分页，不允许返回全量） ----
+    def get_decision(self, message_id: str) -> ReplyDecision | None: ...
+    def get_message(self, message_id: str) -> dict[str, Any] | None: ...
+    def list_decisions(self, *, limit: int, offset: int = 0) -> list[ReplyDecision]: ...
+    def list_guard_events(self, *, limit: int) -> list[GuardEvent]: ...
+    def list_feedback(self, *, limit: int) -> list[ReviewFeedback]: ...
+    def list_customers(self) -> list[KnownCustomer]: ...
+    def list_kb_replies(self) -> list[dict[str, str]]: ...
+    def list_few_shot_pool(self, *, limit: int) -> list[dict[str, Any]]: ...
+    def count_decisions(self, *, only_pending: bool = False) -> int: ...
+    def count_guard_events(self) -> int: ...
+    def count_access_logs(self) -> int: ...
+```
+
+**`apply_feedback` 与 `archive_decision` 的分工**：前者是"人审动作"（写反馈 + 改状态，同事务，R-04），
+后者是"移出待审队列"（置归档标记，不物理删除，P-08）。标记垃圾件走 `apply_feedback`——
+动作改成 `reject`，**件留在队列里可审计**，不许顺手归档掉。
+
+| 编号 | 条款 | 违反后果 |
+|---|---|---|
+| R-01 | 调用方**不得**直接访问仓储实现的集合属性（如 `repo.decisions`、`repo.feedback`） | 内存实现能跑、Postgres 实现跑不了，接口抽象形同虚设，落库后被迫返工 |
+| R-02 | 查询接口**必须**分页，返回上限由调用方给定 | 全量查询会让"落库"变成"换个地方全量加载"，内存问题原地复发 |
+| R-03 | 决策落库与红线事件落库**必须在同一事务**（见 P-03） | 只落了决策没落红线，审计链断裂，无法回答"这条草稿当时命中了哪条规则" |
+| R-04 | 反馈落库与询盘状态变更**必须在同一事务**（见 P-04） | 反馈写了但状态没改，队列里永远留着已处理的件 |
+| R-05 | 幂等键在**数据库层**必须有唯一约束（见 P-01） | 只靠进程内判定，进程重启或多副本部署时同一条询盘会被重复处理 |
+| R-06 | 存储层写入失败**必须向上抛出**，禁止返回"成功但没写进去"（见 E-04） | 调用方以为写成功了，实际数据在内存里，进程一重启就没了 |
+| R-07 | 仓储实现选择由配置决定；选了数据库后连接失败**必须启动失败**，不得静默降级到内存实现 | 静默降级会让运维以为数据在库里，实际全在内存，审计链在重启那一刻断掉 |
+
+### 1.5 队列与背压契约
+
+```python
+class ConcurrencyGate:
+    """并发许可闸门：容量即允许的同时处理数。拿不到许可立即拒绝。"""
+    def __init__(self, limit: int, *, wait_seconds: float) -> None: ...
+    def slot(self) -> ContextManager[None]: ...   # 拿不到许可抛 GateRejected
+```
+
+| 编号 | 条款 | 违反后果 |
+|---|---|---|
+| Q-01 | 同一时刻在处理的询盘数**不得超过**闸门容量 | 并发无上限，模型调用排队时长随流量线性增长，最终拖垮接入层 |
+| Q-02 | 拿不到许可时**必须拒绝并告警**，不得无限等待 | 无限等待等于把背压变成排队，积压全落在进程内存里，只是把 D-14 换了个位置 |
+| Q-03 | 等待上限必须有超时值，超时即拒绝 | 无超时的等待在依赖抖动时会耗尽线程池 |
+| Q-04 | 拒绝事件**必须写审计**，含路径、原因、当前队列深度 | 拒绝等于丢请求，没有痕迹就等于没发生过 |
+| Q-05 | 闸门容量默认值必须与 §2.2 并发限制矩阵中的"模型并发 8"一致 | 两处不一致时，排队请求会在模型层二次堆积，背压形同虚设 |
+| Q-06 | 闸门**不得**替代幂等判定 | 闸门管的是并发容量，幂等管的是同一消息重复，两件事不能混 |
+
 ---
 
 ## 2. 并发与线程模型
@@ -89,6 +155,8 @@ def route_action(*, risk_flags: list[str], customer: CustomerProfile,
 | 单会话串行 | 1 | 同一 `thread_id` 互斥锁，防止并发重复回复 |
 | 数据库连接 | 20 | 连接池上限 |
 | 缓存连接 | 10 | 连接池上限 |
+
+> **模型并发 8 与队列闸门容量必须一致**（见 Q-05）。`EVA_MAX_CONCURRENT_MESSAGES` 默认取 8，与本表的"模型并发"对齐：闸门放行 8 条、模型层也只允许 8 条并发，两处一致时排队请求不会在模型层二次堆积。若两处不一致，背压会失效——闸门放行 16 条而模型只允许 8 条时，第 9~16 条仍会在模型层排队，闸门挡不住。
 
 ### 2.3 并发铁律
 
@@ -266,6 +334,7 @@ sequenceDiagram
 | P-05 | 语料版本变更采用"新建版本 + 切换指针"，不做原地覆盖 |
 | P-06 | 迁移必须可重复执行且可回滚；回滚脚本与迁移脚本同目录同版本 |
 | P-07 | 双写期间每日对账一次，差异必须归零才能切读 |
+| P-08 | 归档不是物理删除：`reply_decisions` 置 `archived_at`，查询人审队列时按 `archived_at IS NULL` 过滤 |
 
 ---
 
@@ -430,4 +499,10 @@ assert amount in quoted_amounts, "草稿金额必须能追溯到引用报价行"
 □ 日志里有没有密钥、完整提示词、客户 PII 明文？（L-01 至 L-03）
 □ 新增代码路径的覆盖率是否达到 §13.1 的下限？
 □ 改动是否影响了任何 §9.3 的强制不变量断言？
+□ 调用方有没有绕过 Repository 协议直接摸实现内部的集合？□ R-01
+□ 新增查询有没有分页上限？全量查询会让"落库"原地退回"全量加载"□ R-02
+□ 决策与红线事件、反馈与状态变更，是否都在同一个事务里？□ R-03 / R-04
+□ 选了数据库实现而连不上时，进程是不是启动失败了（而不是偷偷退回内存）？□ R-07
+□ 背压：闸门拿不到许可是拒绝还是无限等？队列满了有没有 429？□ Q-02 / Q-03
+□ 闸门容量与模型并发上限是不是同一个数？□ Q-05
 ```

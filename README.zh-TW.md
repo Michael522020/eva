@@ -271,12 +271,13 @@ eva/
 │   ├── 实施计划.md            Implementation plan
 │   ├── API.md                Interface contract
 │   ├── CONTRACT.md           Engineering contract
-│   ├── TEST_REPORT.md        Test report (scope, 170 cases, load results, defects, gates)
+│   ├── TEST_REPORT.md        Test report (scope, 218 cases, load results, defects, gates)
 │   ├── RELEASE_NOTES_v2.0.md Release notes for the V2.0 document set
-│   └── RELEASE_NOTES_v2.0.2.md Release notes for the gate-closing release
+│   ├── RELEASE_NOTES_v2.0.2.md Release notes for the gate-closing release
+│   └── RELEASE_NOTES_v2.1.0.md Release notes for the storage and backpressure release
 ├── scripts/
 │   ├── check_docs_consistency.py  Documentation consistency checker
-│   ├── bench.py              Load benchmark (six scenarios)
+│   ├── bench.py              Load benchmark (nine scenarios)
 │   └── run_test_suite.py     Four-layer test runner
 └── evals/runs/               Evaluation run records
 ```
@@ -378,7 +379,7 @@ eva/
 | 看板指標全部顯示為 0 | 採集失敗 | 缺少的指標會明確標示；顯示的 0 一定是真實的 0 |
 | 所有發送都失敗 | 憑證過期、發送時段未開，或死信堆積 | 查看死信表；注意即時通訊只在當地時間 08:00 到 20:00 之間發送 |
 | 評測突然全紅 | 語料匯入衝突或規則變更 | 先判斷是斷言失敗還是分數下滑——**絕不要為了讓它變綠而修改評測集** |
-| 重啟後資料消失 | 仍在使用記憶體中的儲存庫 | V2.0 會改用 Postgres；檢查是否已套用遷移 |
+| 重啟後資料消失 | 仍在使用記憶體中的儲存庫 | 設定 `EVA_REPOSITORY=postgres` 讓寫入落到資料庫；檢查是否已套用遷移 |
 
 **判定順序**：先分類（接入 / 生成 / 規則 / 路由 / 儲存），再動作。跨層猜測只會浪費時間。
 
@@ -415,8 +416,9 @@ eva/
 | [`docs/实施计划.md`](docs/实施计划.md) | 想知道先做哪一項、依賴關係、各道關卡如何通過，以及上線清單 |
 | [`docs/API.md`](docs/API.md) | 要對接服務，或需要錯誤碼與權限點 |
 | [`docs/CONTRACT.md`](docs/CONTRACT.md) | **動手寫程式之前**——依賴規則、不變量、測試要求與審核清單 |
-| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | 你想看完整測試報告：範圍、方法、170 條用例、壓測結果、19 項缺陷與放行 Gate |
+| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | 你想看完整測試報告：範圍、方法、218 條用例、壓測結果、19 項缺陷與放行 Gate |
 | [`docs/RELEASE_NOTES_v2.0.2.md`](docs/RELEASE_NOTES_v2.0.2.md) | 你想看關掉八道閘門那版的發布說明：改了什麼、怎麼部署、還剩什麼阻塞上線 |
+| [`docs/RELEASE_NOTES_v2.1.0.md`](docs/RELEASE_NOTES_v2.1.0.md) | 你想看加入落庫、背壓與圖編譯快取那一版的說明：改了什麼、怎麼部署、202/429 回應語意 |
 | [`scripts/check_docs_consistency.py`](scripts/check_docs_consistency.py) | 你改過某份文件，想證明它仍與其他文件一致 |
 
 ---
@@ -436,7 +438,7 @@ V2.0 相較基線共涵蓋 **24 項**升級，分為四類：5 項阻斷級、8 
 | 生成 | 骨架 | 目前為硬編碼模板；V2.0 接入目標語言模型 |
 | 紅線 | 大致可用 | 十二條規則已實作且為 fail-closed；認證剝除的覆蓋範圍需要擴大 |
 | 本地化 | 部分 | 八步框架已建立；術語翻譯與時段問候尚未真正生效 |
-| 儲存 | 記憶體 | V2.0 遷移至 Postgres |
+| 儲存 | 雙後端 | `EVA_REPOSITORY` 選記憶體或 Postgres；v2.1.0 已把 Postgres 通路端到端接通 |
 | 人審主控台 | 可用 | 佇列與看板已可運作；指標仍需改為真實計算 |
 | 評測 | 骨架 | 目前的門禁以常數評分；V2.0 將其重建為三層測試集 |
 | 授權 | 無 | V2.0 補上五角色權限模型 |
@@ -448,7 +450,7 @@ V2.0 相較基線共涵蓋 **24 項**升級，分為四類：5 項阻斷級、8 
 3. **評測分數不可作為上線依據**：合成集與反向生成集相對真實分布會偏樂觀。報告的第一頁會帶上這項警語。
 4. **多輪上下文僅涵蓋同一個會話**：跨會話的客戶歷史尚未聚合。
 5. **唯讀稽核角色看不到草稿本文**：這是刻意的存取控制，不是缺陷。
-6. **程式碼閘門已關，但仍不是正式服務**：v2.0.2 修復了全部八道上線閘門（G-1~G-8）——業務介面全部接入驗證、Webhook 簽章預設開啟、兩處並行競態已閉合、注入模式表擴到涵蓋十種語言的 33 條規則。測試全綠：170 條用例、0 失敗、0 缺口鎖定。真正阻塞上線的已經不是程式碼安全性，而是缺失的輸入：八項決策仍需真實業務資料與憑證（見 §14），另有九項工程債待清（記憶體常駐、無背壓、無 CI、看板指標硬編碼）。完整報告見 [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md)；請把這份程式碼當成已加固的骨架，而非正式服務。
+6. **程式碼閘門已關，但仍不是正式服務**：v2.0.2 修復了全部八道上線閘門（G-1~G-8）——業務介面全部接入驗證、Webhook 簽章預設開啟、兩處並行競態已閉合、注入模式表擴到涵蓋十種語言的 33 條規則。v2.1.0 又補上三道規模化閘門（G-9~G-11）：編譯好的圖被快取複用而不是每則訊息重編一次，儲存可落庫到 Postgres，慢消費者撞上有界佇列而不是無限增長。測試全綠：218 條用例、0 失敗、0 缺口鎖定。真正阻塞上線的已經不是程式碼安全性，而是缺失的輸入：八項決策仍需真實業務資料與憑證（見 §14），另有六項工程債待清（無 CI、看板指標硬編碼、241 MB 的語言偵測相依，以及三項較小的）。完整報告見 [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md)；請把這份程式碼當成已加固的骨架，而非正式服務。
 
 ### 13.4 不在範圍內
 
@@ -478,7 +480,8 @@ V2.0 相較基線共涵蓋 **24 項**升級，分為四類：5 項阻斷級、8 
 ```bash
 uv sync
 uv run pytest -q                              # unit and contract tests
-python scripts/run_test_suite.py             # four layers + load benchmark (about 3.5 min)
+python -m pytest tests/test_postgres_repository.py -v   # real PostgreSQL integration
+python scripts/run_test_suite.py             # four layers + load benchmark (about 4 min)
 python scripts/bench.py                       # load benchmark only
 python scripts/check_docs_consistency.py --root .   # documentation consistency
 ```

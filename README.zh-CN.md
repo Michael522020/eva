@@ -271,12 +271,13 @@ eva/
 │   ├── 实施计划.md            Implementation plan
 │   ├── API.md                Interface contract
 │   ├── CONTRACT.md           Engineering contract
-│   ├── TEST_REPORT.md        Test report (scope, 170 cases, load results, defects, gates)
+│   ├── TEST_REPORT.md        Test report (scope, 218 cases, load results, defects, gates)
 │   ├── RELEASE_NOTES_v2.0.md Release notes for the V2.0 document set
-│   └── RELEASE_NOTES_v2.0.2.md Release notes for the gate-closing release
+│   ├── RELEASE_NOTES_v2.0.2.md Release notes for the gate-closing release
+│   └── RELEASE_NOTES_v2.1.0.md Release notes for the storage and backpressure release
 ├── scripts/
 │   ├── check_docs_consistency.py  Documentation consistency checker
-│   ├── bench.py              Load benchmark (six scenarios)
+│   ├── bench.py              Load benchmark (nine scenarios)
 │   └── run_test_suite.py     Four-layer test runner
 └── evals/runs/               Evaluation run records
 ```
@@ -378,7 +379,7 @@ eva/
 | 仪表盘指标全是零 | 采集失败 | 缺失的指标会被明确标注；显示出来的 0 一定是真实的 0 |
 | 发送全部失败 | 凭据过期，发送窗口未开启，或死信积压 | 检查死信表；注意即时消息只在本地时间 08:00 到 20:00 之间发送 |
 | 评测突然变红 | 语料导入冲突，或规则变更 | 判断是断言失败还是分数下滑 —— **绝不要为了变绿而修改评测集** |
-| 重启后数据消失 | 仍在使用内存仓储 | V2.0 会迁到 Postgres；检查迁移是否已应用 |
+| 重启后数据消失 | 仍在使用内存仓储 | 设置 `EVA_REPOSITORY=postgres` 让写入落到数据库；检查迁移是否已应用 |
 
 **排查顺序**：先分类（接入 / 生成 / 规则 / 路由 / 存储），再动手。跨层乱猜只会浪费时间。
 
@@ -415,8 +416,9 @@ eva/
 | [`docs/实施计划.md`](docs/实施计划.md) | 你想了解先做什么，依赖关系，每道闸门怎么过，以及上线清单 |
 | [`docs/API.md`](docs/API.md) | 你要对接服务，或需要错误码和权限点 |
 | [`docs/CONTRACT.md`](docs/CONTRACT.md) | **写代码之前** —— 依赖规则、不变量、测试要求、审核清单 |
-| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | 你想看完整测试报告：范围、方法、170 条用例、压测结果、19 项缺陷与放行 Gate |
+| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | 你想看完整测试报告：范围、方法、218 条用例、压测结果、19 项缺陷与放行 Gate |
 | [`docs/RELEASE_NOTES_v2.0.2.md`](docs/RELEASE_NOTES_v2.0.2.md) | 你想看关掉八道闸门那版的发布说明：改了什么、怎么部署、还剩什么阻塞上线 |
+| [`docs/RELEASE_NOTES_v2.1.0.md`](docs/RELEASE_NOTES_v2.1.0.md) | 你想看加入落库、背压与图编译缓存那一版的说明：改了什么、怎么部署、202/429 响应语义 |
 | [`scripts/check_docs_consistency.py`](scripts/check_docs_consistency.py) | 你改了文档，想证明它与其他文档仍然一致 |
 
 ---
@@ -436,7 +438,7 @@ V2.0 在基线之上覆盖 **24 项升级**，分为四类：5 项阻断项、8 
 | 生成 | 骨架 | 目前是硬编码模板；V2.0 会接入目标语言模型 |
 | 红线 | 基本可用 | 十二条规则已实现且 fail-closed；认证剥离的覆盖范围还需扩大 |
 | 本地化 | 部分完成 | 八步框架已存在；术语翻译和按时段问候尚未生效 |
-| 存储 | 内存中 | V2.0 会迁到 Postgres |
+| 存储 | 双后端 | `EVA_REPOSITORY` 选内存或 Postgres；v2.1.0 已把 Postgres 通路端到端接通 |
 | 人审控制台 | 可用 | 队列和仪表盘已能运行；指标仍需改成真实计算 |
 | 评测 | 骨架 | 当前的闸门用常量打分；V2.0 会把它重建成三层的测试集 |
 | 权限控制 | 无 | V2.0 会引入五角色权限模型 |
@@ -448,7 +450,7 @@ V2.0 在基线之上覆盖 **24 项升级**，分为四类：5 项阻断项、8 
 3. **评测分数不是上线标准**：合成数据集和反向生成的数据集相对真实分布跑出来的结果偏乐观。报告首页会带上这条提醒。
 4. **多轮上下文只覆盖单个会话**：跨会话的客户历史尚未聚合。
 5. **只读审计角色看不到草稿正文**：这是有意为之的访问控制，不是缺陷。
-6. **代码闸门已关，但仍不是生产服务**：v2.0.2 修复了全部八道上线闸门（G-1~G-8）——业务接口全部接入鉴权、Webhook 签名默认开启、两处并发竞态已闭合、注入模式表扩到覆盖十种语言的 33 条规则。测试全绿：170 条用例、0 失败、0 缺口锁定。真正阻塞上线的已经不是代码安全性，而是缺失的输入：八项决策仍需真实业务数据与凭据（见 §14），另有九项工程债待清（内存常驻、无背压、无 CI、看板指标硬编码）。完整报告见 [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md)；请把这份代码当作已加固的骨架，而非生产服务。
+6. **代码闸门已关，但仍不是生产服务**：v2.0.2 修复了全部八道上线闸门（G-1~G-8）——业务接口全部接入鉴权、Webhook 签名默认开启、两处并发竞态已闭合、注入模式表扩到覆盖十种语言的 33 条规则。v2.1.0 又补上三道规模化闸门（G-9~G-11）：编译好的图被缓存复用而不是每条消息重编一次，存储可落库到 Postgres，慢消费者撞上有界队列而不是无限增长。测试全绿：218 条用例、0 失败、0 缺口锁定。真正阻塞上线的已经不是代码安全性，而是缺失的输入：八项决策仍需真实业务数据与凭据（见 §14），另有六项工程债待清（无 CI、看板指标硬编码、241 MB 的语言检测依赖，以及三项较小的）。完整报告见 [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md)；请把这份代码当作已加固的骨架，而非生产服务。
 
 ### 13.4 不在范围内
 
@@ -478,7 +480,8 @@ V2.0 在基线之上覆盖 **24 项升级**，分为四类：5 项阻断项、8 
 ```bash
 uv sync
 uv run pytest -q                              # unit and contract tests
-python scripts/run_test_suite.py             # four layers + load benchmark (about 3.5 min)
+python -m pytest tests/test_postgres_repository.py -v   # real PostgreSQL integration
+python scripts/run_test_suite.py             # four layers + load benchmark (about 4 min)
 python scripts/bench.py                       # load benchmark only
 python scripts/check_docs_consistency.py --root .   # documentation consistency
 ```

@@ -271,12 +271,13 @@ eva/
 │   ├── 实施计划.md            Implementation plan
 │   ├── API.md                Interface contract
 │   ├── CONTRACT.md           Engineering contract
-│   ├── TEST_REPORT.md        Test report (scope, 170 cases, load results, defects, gates)
+│   ├── TEST_REPORT.md        Test report (scope, 218 cases, load results, defects, gates)
 │   ├── RELEASE_NOTES_v2.0.md Release notes for the V2.0 document set
-│   └── RELEASE_NOTES_v2.0.2.md Release notes for the gate-closing release
+│   ├── RELEASE_NOTES_v2.0.2.md Release notes for the gate-closing release
+│   └── RELEASE_NOTES_v2.1.0.md Release notes for the storage and backpressure release
 ├── scripts/
 │   ├── check_docs_consistency.py  Documentation consistency checker
-│   ├── bench.py              Load benchmark (six scenarios)
+│   ├── bench.py              Load benchmark (nine scenarios)
 │   └── run_test_suite.py     Four-layer test runner
 └── evals/runs/               Evaluation run records
 ```
@@ -378,7 +379,7 @@ The single source of truth is [`docs/PRD.md`](docs/PRD.md) §26. The ones you ch
 | Dashboard metrics all show zero | Collection failure | Missing metrics are labelled explicitly; a displayed 0 is always a real 0 |
 | All sends fail | Expired credentials, send window not open, or a dead-letter backlog | Check the dead-letter table; note that instant messaging only sends between 08:00 and 20:00 local time |
 | The evaluation suddenly goes red | Corpus import conflict or a rule change | Determine whether it is an assertion failure or a score drop — **never edit the evaluation set to turn it green** |
-| Data disappears after a restart | Still using the in-memory repository | V2.0 moves to Postgres; check whether the migration was applied |
+| Data disappears after a restart | Still using the in-memory repository | Set `EVA_REPOSITORY=postgres` so writes go to the database; check whether the migration was applied |
 
 **Triage order**: classify first (intake / generation / rules / routing / storage), then act. Guessing across layers wastes time.
 
@@ -415,8 +416,9 @@ The single source of truth is [`docs/PRD.md`](docs/PRD.md) §26. The ones you ch
 | [`docs/实施计划.md`](docs/实施计划.md) | You want to know what to build first, the dependencies, how each gate is passed, and the launch checklist |
 | [`docs/API.md`](docs/API.md) | You are integrating against the service, or need the error codes and permission points |
 | [`docs/CONTRACT.md`](docs/CONTRACT.md) | **Before writing code** — dependency rules, invariants, test requirements, review checklist |
-| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | You want the full test report: scope, method, 170 cases, load results, the 19 defects, and the go-live gates |
+| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | You want the full test report: scope, method, 218 cases, load results, the 19 defects, and the go-live gates |
 | [`docs/RELEASE_NOTES_v2.0.2.md`](docs/RELEASE_NOTES_v2.0.2.md) | You want the notes for the release that closed the eight launch gates: what changed, how to deploy it, and what still blocks a real launch |
+| [`docs/RELEASE_NOTES_v2.1.0.md`](docs/RELEASE_NOTES_v2.1.0.md) | You want the notes for the release that added database persistence, backpressure, and the graph cache: what changed, how to deploy it, and the 202/429 response semantics |
 | [`scripts/check_docs_consistency.py`](scripts/check_docs_consistency.py) | You changed a document and want to prove it still agrees with the others |
 
 ---
@@ -436,7 +438,7 @@ V2.0 covers **24 upgrades** over the baseline, in four tiers: 5 blocking, 8 capa
 | Generation | Skeleton | Currently a hardcoded template; V2.0 wires in the target-language model |
 | Guardrails | Mostly working | Twelve rules implemented and fail-closed; certification stripping coverage needs widening |
 | Localization | Partial | Eight-step framework exists; term translation and time-of-day greeting do not yet take effect |
-| Storage | In memory | V2.0 moves to Postgres |
+| Storage | Dual backend | `EVA_REPOSITORY` picks in-memory or Postgres; v2.1.0 wires the Postgres path end to end |
 | Review console | Working | Queue and dashboard run; metrics still need to become real computations |
 | Evaluation | Skeleton | The current gate scores with constants; V2.0 rebuilds it as a three-layer suite |
 | Authorization | None | V2.0 adds the five-role permission model |
@@ -448,7 +450,7 @@ V2.0 covers **24 upgrades** over the baseline, in four tiers: 5 blocking, 8 capa
 3. **Evaluation scores are not a launch criterion**: synthetic and reverse-generated sets run optimistic against a real distribution. Reports carry that warning on the first screen.
 4. **Multi-turn context covers one thread only**: cross-thread customer history is not aggregated yet.
 5. **The read-only auditor role cannot see draft bodies**: this is intentional access control, not a bug.
-6. **The code gates are closed, but this is still not a production service**: the v2.0.2 release fixed all eight launch gates (G-1~G-8) — every business endpoint is authenticated, webhook signatures are verified by default, the two concurrency races are closed, and the injection pattern table now covers 33 rules across ten languages. The suite is green: 170 cases, 0 failures, 0 locked gaps. What still blocks a real launch is not code safety but missing inputs: eight decisions need real business data and credentials (see §14), and nine engineering debts remain (in-memory storage, no backpressure, no CI, hard-coded dashboard metrics). The full report is in [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md); treat this code as a hardened skeleton, not a production service.
+6. **The code gates are closed, but this is still not a production service**: the v2.0.2 release fixed all eight launch gates (G-1~G-8) — every business endpoint is authenticated, webhook signatures are verified by default, the two concurrency races are closed, and the injection pattern table now covers 33 rules across ten languages. The v2.1.0 release added the three scale gates (G-9~G-11): the compiled graph is cached instead of rebuilt per message, storage can persist to Postgres, and a slow consumer now hits a bounded queue instead of growing it forever. The suite is green: 218 cases, 0 failures, 0 locked gaps. What still blocks a real launch is not code safety but missing inputs: eight decisions need real business data and credentials (see §14), and six engineering debts remain (no CI, hard-coded dashboard metrics, the 241 MB language-detection dependency, and three smaller ones). The full report is in [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md); treat this code as a hardened skeleton, not a production service.
 
 ### 13.4 Out of scope
 
@@ -478,7 +480,8 @@ Eight decisions still need input from outside this repository. Each one blocks a
 ```bash
 uv sync
 uv run pytest -q                              # unit and contract tests
-python scripts/run_test_suite.py             # four layers + load benchmark (about 3.5 min)
+python -m pytest tests/test_postgres_repository.py -v   # real PostgreSQL integration
+python scripts/run_test_suite.py             # four layers + load benchmark (about 4 min)
 python scripts/bench.py                       # load benchmark only
 python scripts/check_docs_consistency.py --root .   # documentation consistency
 ```

@@ -271,12 +271,13 @@ eva/
 │   ├── 实施计划.md            Implementation plan
 │   ├── API.md                Interface contract
 │   ├── CONTRACT.md           Engineering contract
-│   ├── TEST_REPORT.md        Test report (scope, 170 cases, load results, defects, gates)
+│   ├── TEST_REPORT.md        Test report (scope, 218 cases, load results, defects, gates)
 │   ├── RELEASE_NOTES_v2.0.md Release notes for the V2.0 document set
-│   └── RELEASE_NOTES_v2.0.2.md Release notes for the gate-closing release
+│   ├── RELEASE_NOTES_v2.0.2.md Release notes for the gate-closing release
+│   └── RELEASE_NOTES_v2.1.0.md Release notes for the storage and backpressure release
 ├── scripts/
 │   ├── check_docs_consistency.py  Documentation consistency checker
-│   ├── bench.py              Load benchmark (six scenarios)
+│   ├── bench.py              Load benchmark (nine scenarios)
 │   └── run_test_suite.py     Four-layer test runner
 └── evals/runs/               Evaluation run records
 ```
@@ -378,7 +379,7 @@ La source unique de vérité est [`docs/PRD.md`](docs/PRD.md) §26. Voici ceux q
 | Toutes les métriques du tableau de bord affichent zéro | Échec de collecte | Les métriques manquantes sont étiquetées explicitement ; un 0 affiché est toujours un vrai 0 |
 | Tous les envois échouent | Identifiants expirés, fenêtre d'envoi non ouverte, ou accumulation de messages en échec | Consulter la table des messages en échec ; noter que la messagerie instantanée n'envoie qu'entre 08:00 et 20:00 en heure locale |
 | L'évaluation passe soudain au rouge | Conflit d'import du corpus ou modification d'une règle | Déterminer s'il s'agit d'un échec d'assertion ou d'une baisse de score — **ne jamais modifier le jeu d'évaluation pour le faire passer au vert** |
-| Les données disparaissent après un redémarrage | Le dépôt en mémoire est toujours utilisé | V2.0 bascule vers Postgres ; vérifier que la migration a été appliquée |
+| Les données disparaissent après un redémarrage | Le dépôt en mémoire est toujours utilisé | Définir `EVA_REPOSITORY=postgres` pour écrire en base ; vérifier que la migration a été appliquée |
 
 **Ordre de triage** : classer d'abord (ingestion / génération / règles / acheminement / stockage), puis agir. Deviner en traversant les couches fait perdre du temps.
 
@@ -415,8 +416,9 @@ La source unique de vérité est [`docs/PRD.md`](docs/PRD.md) §26. Voici ceux q
 | [`docs/实施计划.md`](docs/实施计划.md) | Vous voulez savoir quoi construire en premier, les dépendances, comment chaque jalon est franchi et la liste de contrôle du lancement |
 | [`docs/API.md`](docs/API.md) | Vous intégrez le service, ou vous avez besoin des codes d'erreur et des points de permission |
 | [`docs/CONTRACT.md`](docs/CONTRACT.md) | **Avant d'écrire du code** — règles de dépendance, invariants, exigences de test, liste de relecture |
-| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | Vous voulez le rapport de test complet : périmètre, méthode, 170 cas, résultats de charge, les 19 défauts et les portes de mise en production |
+| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | Vous voulez le rapport de test complet : périmètre, méthode, 218 cas, résultats de charge, les 19 défauts et les portes de mise en production |
 | [`docs/RELEASE_NOTES_v2.0.2.md`](docs/RELEASE_NOTES_v2.0.2.md) | Vous voulez les notes de la version qui a fermé les huit portes : ce qui a changé, comment la déployer, ce qui bloque encore une mise en production réelle |
+| [`docs/RELEASE_NOTES_v2.1.0.md`](docs/RELEASE_NOTES_v2.1.0.md) | Vous voulez les notes de la version qui a ajouté la persistance en base, le backpressure et le cache de graphe : ce qui change, comment déployer, et la sémantique 202/429 |
 | [`scripts/check_docs_consistency.py`](scripts/check_docs_consistency.py) | Vous avez modifié un document et voulez prouver qu'il est toujours cohérent avec les autres |
 
 ---
@@ -436,7 +438,7 @@ V2.0 couvre **24 améliorations** par rapport à la base, en quatre catégories 
 | Génération | Squelette | Pour l'instant un gabarit figé ; V2.0 branche le modèle de la langue cible |
 | Garde-fous | Majoritairement opérationnels | Douze règles implémentées et fail-closed ; la couverture de suppression des certifications doit être élargie |
 | Localisation | Partiel | Le cadre en huit étapes existe ; la traduction des termes et la salutation selon le moment de la journée n'ont pas encore d'effet |
-| Stockage | En mémoire | V2.0 bascule vers Postgres |
+| Stockage | Double backend | `EVA_REPOSITORY` choisit mémoire ou Postgres ; v2.1.0 branche le chemin Postgres de bout en bout |
 | Console de relecture | Opérationnelle | La file et le tableau de bord fonctionnent ; les métriques doivent encore devenir de vrais calculs |
 | Évaluation | Squelette | Le contrôle actuel note avec des constantes ; V2.0 le reconstruit en une suite à trois couches |
 | Autorisation | Aucune | V2.0 ajoute le modèle de permissions à cinq rôles |
@@ -448,7 +450,7 @@ V2.0 couvre **24 améliorations** par rapport à la base, en quatre catégories 
 3. **Les scores d'évaluation ne sont pas un critère de lancement** : les jeux synthétiques et rétro-générés optimisent face à une distribution réelle. Les rapports portent cet avertissement sur le premier écran.
 4. **Le contexte multi-tour ne couvre qu'un seul fil** : l'historique client entre fils n'est pas encore agrégé.
 5. **Le rôle d'auditeur en lecture seule ne peut pas voir le corps des brouillons** : c'est un contrôle d'accès délibéré, pas un bogue.
-6. **Les portes de code sont fermées, mais ce n'est toujours pas un service de production** : la version v2.0.2 a corrigé les huit portes de mise en production (G-1~G-8) — chaque point d'accès métier est authentifié, la vérification de signature webhook est activée par défaut, les deux courses conditionsnelles sont closes, et la table de motifs d'injection couvre désormais 33 règles sur dix langues. La suite est verte : 170 cas, 0 échec, 0 gap verrouillé. Ce qui bloque encore une mise en production réelle n'est plus la sécurité du code mais les entrées manquantes : huit décisions exigent des données métier et des identifiants réels (voir §14), et neuf dettes techniques subsistent (stockage en mémoire, absence de backpressure, absence d'intégration continue, indicateurs de tableau de bord codés en dur). Le rapport complet est dans [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) ; traitez ce code comme une ossature durcie, pas comme un service de production.
+6. **Les portes de code sont fermées, mais ce n'est toujours pas un service de production** : la version v2.0.2 a corrigé les huit portes de mise en production (G-1~G-8) — chaque point d'accès métier est authentifié, la vérification de signature webhook est activée par défaut, les deux courses conditionsnelles sont closes, et la table de motifs d'injection couvre désormais 33 règles sur dix langues. La version v2.1.0 a ajouté les trois portes de montée en charge (G-9~G-11) : le graphe compilé est mis en cache au lieu d'être reconstruit à chaque message, le stockage peut persister vers Postgres, et un consommateur lent rencontre une file bornée au lieu de la faire grandir indéfiniment. La suite est verte : 218 cas, 0 échec, 0 gap verrouillé. Ce qui bloque encore une mise en production réelle n'est plus la sécurité du code mais les entrées manquantes : huit décisions exigent des données métier et des identifiants réels (voir §14), et six dettes techniques subsistent (absence d'intégration continue, indicateurs de tableau de bord codés en dur, la dépendance de détection de langue de 241 Mo, et trois plus petites). Le rapport complet est dans [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) ; traitez ce code comme une ossature durcie, pas comme un service de production.
 
 ### 13.4 Hors périmètre
 
@@ -478,7 +480,8 @@ Huit décisions nécessitent encore des informations extérieures à ce dépôt.
 ```bash
 uv sync
 uv run pytest -q                              # unit and contract tests
-python scripts/run_test_suite.py             # four layers + load benchmark (about 3.5 min)
+python -m pytest tests/test_postgres_repository.py -v   # real PostgreSQL integration
+python scripts/run_test_suite.py             # four layers + load benchmark (about 4 min)
 python scripts/bench.py                       # load benchmark only
 python scripts/check_docs_consistency.py --root .   # documentation consistency
 ```

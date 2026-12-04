@@ -271,12 +271,13 @@ eva/
 │   ├── 实施计划.md            Implementation plan
 │   ├── API.md                Interface contract
 │   ├── CONTRACT.md           Engineering contract
-│   ├── TEST_REPORT.md        Test report (scope, 170 cases, load results, defects, gates)
+│   ├── TEST_REPORT.md        Test report (scope, 218 cases, load results, defects, gates)
 │   ├── RELEASE_NOTES_v2.0.md Release notes for the V2.0 document set
-│   └── RELEASE_NOTES_v2.0.2.md Release notes for the gate-closing release
+│   ├── RELEASE_NOTES_v2.0.2.md Release notes for the gate-closing release
+│   └── RELEASE_NOTES_v2.1.0.md Release notes for the storage and backpressure release
 ├── scripts/
 │   ├── check_docs_consistency.py  Documentation consistency checker
-│   ├── bench.py              Load benchmark (six scenarios)
+│   ├── bench.py              Load benchmark (nine scenarios)
 │   └── run_test_suite.py     Four-layer test runner
 └── evals/runs/               Evaluation run records
 ```
@@ -378,7 +379,7 @@ La única fuente de verdad es [`docs/PRD.md`](docs/PRD.md) §26. Estos son los q
 | Todas las métricas del panel muestran cero | Fallo de recolección | Las métricas ausentes se etiquetan de forma explícita; un 0 mostrado siempre es un 0 real |
 | Todos los envíos fallan | Credenciales caducadas, ventana de envío no abierta o acumulación de mensajes fallidos | Reviso la tabla de mensajes fallidos; ten en cuenta que la mensajería instantánea solo envía entre las 08:00 y las 20:00 hora local |
 | La evaluación se pone roja de golpe | Conflicto de importación del corpus o cambio de una regla | Determino si es un fallo de aserción o una caída de puntuación: **nunca edito el conjunto de evaluación para ponerlo en verde** |
-| Los datos desaparecen tras un reinicio | Se sigue usando el repositorio en memoria | V2.0 pasa a Postgres; compruebo si se aplicó la migración |
+| Los datos desaparecen tras un reinicio | Se sigue usando el repositorio en memoria | Defina `EVA_REPOSITORY=postgres` para escribir en la base; compruebo si se aplicó la migración |
 
 **Orden de triaje**: primero clasificar (captación / generación / reglas / enrutado / almacenamiento), después actuar. Adivinar entre capas hace perder tiempo.
 
@@ -415,8 +416,9 @@ La única fuente de verdad es [`docs/PRD.md`](docs/PRD.md) §26. Estos son los q
 | [`docs/实施计划.md`](docs/实施计划.md) | Quieras saber qué construir primero, las dependencias, cómo se supera cada hito y la lista de comprobación de lanzamiento |
 | [`docs/API.md`](docs/API.md) | Estás integrando con el servicio, o necesitas los códigos de error y los puntos de permiso |
 | [`docs/CONTRACT.md`](docs/CONTRACT.md) | **Antes de escribir código**: reglas de dependencias, invariantes, requisitos de pruebas y lista de revisión |
-| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | Quieres el informe de pruebas completo: alcance, método, 170 casos, resultados de carga, los 19 defectos y las puertas de salida a producción |
+| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | Quieres el informe de pruebas completo: alcance, método, 218 casos, resultados de carga, los 19 defectos y las puertas de salida a producción |
 | [`docs/RELEASE_NOTES_v2.0.2.md`](docs/RELEASE_NOTES_v2.0.2.md) | Quieres las notas de la versión que cerró las ocho puertas: qué cambió, cómo desplegarla y qué sigue bloqueando una salida real a producción |
+| [`docs/RELEASE_NOTES_v2.1.0.md`](docs/RELEASE_NOTES_v2.1.0.md) | Quieres las notas de la versión que añadió la persistencia en base, la contrapresión y la caché de grafo: qué cambió, cómo desplegarla y la semántica 202/429 |
 | [`scripts/check_docs_consistency.py`](scripts/check_docs_consistency.py) | Hayas cambiado un documento y quieras demostrar que sigue coincidiendo con los demás |
 
 ---
@@ -436,7 +438,7 @@ V2.0 cubre **24 mejoras** sobre la base, en cuatro niveles: 5 bloqueantes, 8 de 
 | Generación | Esqueleto | Ahora mismo hay una plantilla fija; V2.0 conecta el modelo del idioma objetivo |
 | Barreras de seguridad | Casi operativas | Doce reglas implementadas y fail-closed; hay que ampliar la cobertura de eliminación de certificaciones |
 | Localización | Parcial | Existe el marco de ocho pasos; la traducción de términos y el saludo según el momento del día todavía no surten efecto |
-| Almacenamiento | En memoria | V2.0 pasa a Postgres |
+| Almacenamiento | Doble backend | `EVA_REPOSITORY` elige memoria o Postgres; v2.1.0 conecta la ruta Postgres de extremo a extremo |
 | Consola de revisión | Operativa | La cola y el panel funcionan; las métricas aún deben pasar a ser cálculos reales |
 | Evaluación | Esqueleto | El control actual puntúa con constantes; V2.0 lo reconstruye como una suite de tres capas |
 | Autorización | Ninguna | V2.0 añade el modelo de permisos de cinco roles |
@@ -448,7 +450,7 @@ V2.0 cubre **24 mejoras** sobre la base, en cuatro niveles: 5 bloqueantes, 8 de 
 3. **Las puntuaciones de evaluación no son un criterio de lanzamiento**: los conjuntos sintéticos y generados a la inversa son optimistas frente a una distribución real. Los informes llevan ese aviso en la primera pantalla.
 4. **El contexto de varios turnos cubre un solo hilo**: el historial del cliente entre hilos aún no se agrega.
 5. **El rol de auditor de solo lectura no puede ver el cuerpo de los borradores**: es un control de acceso intencionado, no un error.
-6. **Las puertas de código están cerradas, pero sigue sin ser un servicio de producción**: la versión v2.0.2 corrigió las ocho puertas de salida a producción (G-1~G-8): todos los endpoints de negocio están autenticados, la verificación de firma de webhook está activada por defecto, las dos carreras de concurrencia están cerradas y la tabla de patrones de inyección ahora cubre 33 reglas en diez idiomas. La suite está en verde: 170 casos, 0 fallos, 0 brechas bloqueadas. Lo que aún impide una salida real a producción no es la seguridad del código sino las entradas que faltan: ocho decisiones requieren datos y credenciales reales (véase §14), y quedan nueve deudas técnicas (almacenamiento en memoria, sin contrapresión, sin integración continua, métricas del panel codificadas de forma fija). El informe completo está en [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md); trata este código como un esqueleto endurecido, no como un servicio de producción.
+6. **Las puertas de código están cerradas, pero sigue sin ser un servicio de producción**: la versión v2.0.2 corrigió las ocho puertas de salida a producción (G-1~G-8): todos los endpoints de negocio están autenticados, la verificación de firma de webhook está activada por defecto, las dos carreras de concurrencia están cerradas y la tabla de patrones de inyección ahora cubre 33 reglas en diez idiomas. La versión v2.1.0 añadió las tres puertas de escalado (G-9~G-11): el grafo compilado se cachea en lugar de rehacerse en cada mensaje, el almacenamiento puede persistir en Postgres y un consumidor lento topa con una cola acotada en vez de hacerla crecer sin límite. La suite está en verde: 218 casos, 0 fallos, 0 brechas bloqueadas. Lo que aún impide una salida real a producción no es la seguridad del código sino las entradas que faltan: ocho decisiones requieren datos y credenciales reales (véase §14), y quedan seis deudas técnicas (sin integración continua, métricas del panel codificadas de forma fija, la dependencia de detección de idioma de 241 MB y tres más pequeñas). El informe completo está en [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md); trata este código como un esqueleto endurecido, no como un servicio de producción.
 
 ### 13.4 Fuera de alcance
 
@@ -478,7 +480,8 @@ Ocho decisiones siguen necesitando información externa a este repositorio. Cada
 ```bash
 uv sync
 uv run pytest -q                              # unit and contract tests
-python scripts/run_test_suite.py             # four layers + load benchmark (about 3.5 min)
+python -m pytest tests/test_postgres_repository.py -v   # real PostgreSQL integration
+python scripts/run_test_suite.py             # four layers + load benchmark (about 4 min)
 python scripts/bench.py                       # load benchmark only
 python scripts/check_docs_consistency.py --root .   # documentation consistency
 ```

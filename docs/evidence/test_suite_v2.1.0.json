@@ -1,0 +1,61 @@
+{
+  "generated_at": "2026-12-04T13:53:54.760467+00:00",
+  "python": "3.12.14",
+  "platform": "win32",
+  "cpu_count": 16,
+  "layers": {
+    "L1_baseline": {
+      "name": "单元回归",
+      "targets": [
+        "tests/test_guards.py",
+        "tests/test_contracts.py",
+        "tests/test_ingest.py",
+        "tests/test_identity.py",
+        "tests/test_localize.py",
+        "tests/test_multilingual.py",
+        "tests/test_retrieval.py",
+        "tests/test_route.py",
+        "tests/test_gate.py",
+        "tests/test_agent_e2e.py",
+        "tests/test_api.py",
+        "tests/test_postgres.py",
+        "tests/test_postgres_repository.py"
+      ],
+      "returncode": 0,
+      "duration_seconds": 26.12,
+      "summary_line": "84 passed, 4 warnings in 22.64s",
+      "stdout_tail": "          [FastAPI docs for Lifespan Events](https://fastapi.tiangolo.com/advanced/events/).\n          \n    @app.on_event(\"startup\")\n\n.venv\\Lib\\site-packages\\fastapi\\applications.py:5039\n.venv\\Lib\\site-packages\\fastapi\\applications.py:5039\n  C:\\Users\\94765\\WorkBuddy\\2026-12-02-09-33-07\\eva_repo\\.venv\\Lib\\site-packages\\fastapi\\applications.py:5039: DeprecationWarning: \n          on_event is deprecated, use lifespan event handlers instead.\n  \n          Read more about it in the\n          [FastAPI docs for Lifespan Events](https://fastapi.tiangolo.com/advanced/events/).\n          \n    return self.router.on_event(event_type)  # ty: ignore[deprecated]\n\napps\\api\\main.py:165\n  C:\\Users\\94765\\WorkBuddy\\2026-12-02-09-33-07\\eva_repo\\apps\\api\\main.py:165: DeprecationWarning: \n          on_event is deprecated, use lifespan event handlers instead.\n  \n          Read more about it in the\n          [FastAPI docs for Lifespan Events](https://fastapi.tiangolo.com/advanced/events/).\n          \n    @app.on_event(\"shutdown\")\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n84 passed, 4 warnings in 22.64s",
+      "stderr_tail": "C:\\Users\\94765\\WorkBuddy\\2026-12-02-09-33-07\\eva_repo\\.venv\\Lib\\site-packages\\pytest_asyncio\\plugin.py:306: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.\nThe event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to \"function\" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\". Set it to \"fixture-scope\" to keep the current behavior.\n\n  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))",
+      "command": "C:\\Users\\94765\\WorkBuddy\\2026-12-02-09-33-07\\eva_repo\\.venv\\Scripts\\python.exe -m pytest -q --tb=line -p no:cacheprovider tests/test_guards.py tests/test_contracts.py tests/test_ingest.py tests/test_identity.py tests/test_localize.py tests/test_multilingual.py tests/test_retrieval.py tests/test_route.py tests/test_gate.py tests/test_agent_e2e.py tests/test_api.py tests/test_postgres.py tests/test_postgres_repository.py"
+    },
+    "L2_security": {
+      "name": "安全专项",
+      "targets": [
+        "tests/test_security_injection.py",
+        "tests/test_security_api.py",
+        "tests/test_fault_injection.py"
+      ],
+      "returncode": 0,
+      "duration_seconds": 7.88,
+      "summary_line": "87 passed, 4 warnings in 4.38s",
+      "stdout_tail": "          [FastAPI docs for Lifespan Events](https://fastapi.tiangolo.com/advanced/events/).\n          \n    @app.on_event(\"startup\")\n\n.venv\\Lib\\site-packages\\fastapi\\applications.py:5039\n.venv\\Lib\\site-packages\\fastapi\\applications.py:5039\n  C:\\Users\\94765\\WorkBuddy\\2026-12-02-09-33-07\\eva_repo\\.venv\\Lib\\site-packages\\fastapi\\applications.py:5039: DeprecationWarning: \n          on_event is deprecated, use lifespan event handlers instead.\n  \n          Read more about it in the\n          [FastAPI docs for Lifespan Events](https://fastapi.tiangolo.com/advanced/events/).\n          \n    return self.router.on_event(event_type)  # ty: ignore[deprecated]\n\napps\\api\\main.py:165\n  C:\\Users\\94765\\WorkBuddy\\2026-12-02-09-33-07\\eva_repo\\apps\\api\\main.py:165: DeprecationWarning: \n          on_event is deprecated, use lifespan event handlers instead.\n  \n          Read more about it in the\n          [FastAPI docs for Lifespan Events](https://fastapi.tiangolo.com/advanced/events/).\n          \n    @app.on_event(\"shutdown\")\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n87 passed, 4 warnings in 4.38s",
+      "stderr_tail": "C:\\Users\\94765\\WorkBuddy\\2026-12-02-09-33-07\\eva_repo\\.venv\\Lib\\site-packages\\pytest_asyncio\\plugin.py:306: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.\nThe event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to \"function\" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\". Set it to \"fixture-scope\" to keep the current behavior.\n\n  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))",
+      "command": "C:\\Users\\94765\\WorkBuddy\\2026-12-02-09-33-07\\eva_repo\\.venv\\Scripts\\python.exe -m pytest -q --tb=line -p no:cacheprovider tests/test_security_injection.py tests/test_security_api.py tests/test_fault_injection.py"
+    },
+    "L3_concurrency": {
+      "name": "并发专项",
+      "targets": [
+        "tests/test_concurrency.py",
+        "tests/test_backpressure.py",
+        "tests/test_backpressure_api.py"
+      ],
+      "returncode": 0,
+      "duration_seconds": 19.71,
+      "summary_line": "47 passed, 4 warnings in 16.40s",
+      "stdout_tail": "          [FastAPI docs for Lifespan Events](https://fastapi.tiangolo.com/advanced/events/).\n          \n    @app.on_event(\"startup\")\n\n.venv\\Lib\\site-packages\\fastapi\\applications.py:5039\n.venv\\Lib\\site-packages\\fastapi\\applications.py:5039\n  C:\\Users\\94765\\WorkBuddy\\2026-12-02-09-33-07\\eva_repo\\.venv\\Lib\\site-packages\\fastapi\\applications.py:5039: DeprecationWarning: \n          on_event is deprecated, use lifespan event handlers instead.\n  \n          Read more about it in the\n          [FastAPI docs for Lifespan Events](https://fastapi.tiangolo.com/advanced/events/).\n          \n    return self.router.on_event(event_type)  # ty: ignore[deprecated]\n\napps\\api\\main.py:165\n  C:\\Users\\94765\\WorkBuddy\\2026-12-02-09-33-07\\eva_repo\\apps\\api\\main.py:165: DeprecationWarning: \n          on_event is deprecated, use lifespan event handlers instead.\n  \n          Read more about it in the\n          [FastAPI docs for Lifespan Events](https://fastapi.tiangolo.com/advanced/events/).\n          \n    @app.on_event(\"shutdown\")\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n47 passed, 4 warnings in 16.40s",
+      "stderr_tail": "C:\\Users\\94765\\WorkBuddy\\2026-12-02-09-33-07\\eva_repo\\.venv\\Lib\\site-packages\\pytest_asyncio\\plugin.py:306: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.\nThe event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to \"function\" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\". Set it to \"fixture-scope\" to keep the current behavior.\n\n  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))",
+      "command": "C:\\Users\\94765\\WorkBuddy\\2026-12-02-09-33-07\\eva_repo\\.venv\\Scripts\\python.exe -m pytest -q --tb=line -p no:cacheprovider tests/test_concurrency.py tests/test_backpressure.py tests/test_backpressure_api.py"
+    }
+  },
+  "total_seconds": 53.72
+}

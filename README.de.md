@@ -271,12 +271,13 @@ eva/
 │   ├── 实施计划.md            Implementation plan
 │   ├── API.md                Interface contract
 │   ├── CONTRACT.md           Engineering contract
-│   ├── TEST_REPORT.md        Test report (scope, 170 cases, load results, defects, gates)
+│   ├── TEST_REPORT.md        Test report (scope, 218 cases, load results, defects, gates)
 │   ├── RELEASE_NOTES_v2.0.md Release notes for the V2.0 document set
-│   └── RELEASE_NOTES_v2.0.2.md Release notes for the gate-closing release
+│   ├── RELEASE_NOTES_v2.0.2.md Release notes for the gate-closing release
+│   └── RELEASE_NOTES_v2.1.0.md Release notes for the storage and backpressure release
 ├── scripts/
 │   ├── check_docs_consistency.py  Documentation consistency checker
-│   ├── bench.py              Load benchmark (six scenarios)
+│   ├── bench.py              Load benchmark (nine scenarios)
 │   └── run_test_suite.py     Four-layer test runner
 └── evals/runs/               Evaluation run records
 ```
@@ -378,7 +379,7 @@ Die einzige Quelle der Wahrheit ist [`docs/PRD.md`](docs/PRD.md) §26. Die am h�
 | Alle Dashboard-Metriken zeigen null | Erfassungsfehler | Fehlende Metriken sind ausdrücklich gekennzeichnet; eine angezeigte 0 ist immer eine echte 0 |
 | Alle Sendungen scheitern | Abgelaufene Zugangsdaten, Versandfenster nicht geöffnet oder ein Rückstand in der Dead-Letter-Queue | Dead-Letter-Tabelle prüfen; beachten Sie, dass Instant Messaging nur zwischen 08:00 und 20:00 Ortszeit sendet |
 | Die Evaluierung wird plötzlich rot | Konflikt beim Korpus-Import oder eine Regeländerung | Prüfen, ob es sich um einen Assertion-Fehler oder einen Score-Einbruch handelt — **den Evaluierungssatz niemals bearbeiten, um ihn grün zu machen** |
-| Nach einem Neustart sind Daten verschwunden | Es wird weiterhin das In-Memory-Repository verwendet | V2.0 wechselt zu Postgres; prüfen, ob die Migration angewendet wurde |
+| Nach einem Neustart sind Daten verschwunden | Es wird weiterhin das In-Memory-Repository verwendet | `EVA_REPOSITORY=postgres` setzen, damit in die Datenbank geschrieben wird; prüfen, ob die Migration angewendet wurde |
 
 **Triage-Reihenfolge**: erst einordnen (Eingang / Erzeugung / Regeln / Routing / Speicherung), dann handeln. Raten über Schichten hinweg kostet Zeit.
 
@@ -415,8 +416,9 @@ Die einzige Quelle der Wahrheit ist [`docs/PRD.md`](docs/PRD.md) §26. Die am h�
 | [`docs/实施计划.md`](docs/实施计划.md) | Sie wissen wollen, was zuerst gebaut wird, welche Abhängigkeiten bestehen, wie jedes Gate bestanden wird und wie die Freigabe-Checkliste aussieht |
 | [`docs/API.md`](docs/API.md) | Sie gegen den Dienst integrieren oder die Fehlercodes und Berechtigungspunkte benötigen |
 | [`docs/CONTRACT.md`](docs/CONTRACT.md) | **Bevor Sie Code schreiben** — Abhängigkeitsregeln, Invarianten, Testanforderungen, Prüfcheckliste |
-| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | Sie wollen den vollständigen Testbericht: Umfang, Methode, 170 Fälle, Last-Ergebnisse, die 19 Defekte und die Freigabe-Gates |
+| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | Sie wollen den vollständigen Testbericht: Umfang, Methode, 218 Fälle, Last-Ergebnisse, die 19 Defekte und die Freigabe-Gates |
 | [`docs/RELEASE_NOTES_v2.0.2.md`](docs/RELEASE_NOTES_v2.0.2.md) | Sie wollen die Notes des Releases, das die acht Gates geschlossen hat: was sich geändert hat, wie Sie es deployen und was einen echten Start weiterhin blockiert |
+| [`docs/RELEASE_NOTES_v2.1.0.md`](docs/RELEASE_NOTES_v2.1.0.md) | Sie wollen die Notes zur Version mit Datenbank-Persistenz, Rückstau-Kontrolle und Graph-Cache: was sich geändert hat, wie Sie deployen und die 202/429-Semantik |
 | [`scripts/check_docs_consistency.py`](scripts/check_docs_consistency.py) | Sie ein Dokument geändert haben und belegen wollen, dass es weiterhin mit den übrigen übereinstimmt |
 
 ---
@@ -436,7 +438,7 @@ V2.0 umfasst **24 Upgrades** gegenüber dem Ausgangsstand, verteilt auf vier Stu
 | Generierung | Skelett | Derzeit eine feste Vorlage; V2.0 bindet das Modell der Zielsprache ein |
 | Schutzregeln | Überwiegend funktionsfähig | Zwölf Regeln implementiert und fail-closed; die Abdeckung beim Entfernen von Zertifizierungen muss erweitert werden |
 | Lokalisierung | Teilweise | Ein Acht-Schritte-Rahmen existiert; Begriffsübersetzung und Tageszeit-Begrüßung wirken noch nicht |
-| Speicher | Im Arbeitsspeicher | V2.0 wechselt zu Postgres |
+| Speicher | Zwei Backends | `EVA_REPOSITORY` wählt Arbeitsspeicher oder Postgres; v2.1.0 verdrahtet den Postgres-Pfad durchgängig |
 | Prüfkonsole | Funktioniert | Warteschlange und Dashboard laufen; die Metriken müssen noch zu echten Berechnungen werden |
 | Evaluierung | Skelett | Das aktuelle Gate bewertet mit Konstanten; V2.0 baut es als dreistufige Suite neu auf |
 | Berechtigungen | Keine | V2.0 führt das Berechtigungsmodell mit fünf Rollen ein |
@@ -448,7 +450,7 @@ V2.0 umfasst **24 Upgrades** gegenüber dem Ausgangsstand, verteilt auf vier Stu
 3. **Evaluierungs-Scores sind kein Freigabekriterium**: synthetische und rückwärts generierte Datensätze laufen gegenüber einer echten Verteilung zu optimistisch. Die Berichte tragen diesen Hinweis auf der ersten Seite.
 4. **Der Mehrdialog-Kontext umfasst nur einen Thread**: kundenhistorienübergreifende Verläufe werden noch nicht aggregiert.
 5. **Die schreibgeschützte Auditor-Rolle sieht keine Entwurftexte**: das ist eine bewusste Zugriffskontrolle, kein Fehler.
-6. **Die Code-Gates sind geschlossen, aber das ist weiterhin kein Produktionsdienst**: Release v2.0.2 hat alle acht Freigabe-Gates (G-1~G-8) behoben — jeder Geschäfts-Endpunkt ist authentifiziert, die Webhook-Signaturprüfung ist standardmäßig aktiv, die beiden Nebenläufigkeits-Rennen sind geschlossen, und die Injektions-Mustertabelle deckt nun 33 Regeln in zehn Sprachen ab. Die Suite ist grün: 170 Fälle, 0 Fehlschläge, 0 gesperrte Lücken. Was einen echten Start noch blockiert, ist nicht die Codesicherheit, sondern die fehlenden Eingaben: acht Entscheidungen benötigen echte Geschäftsdaten und Zugangsdaten (siehe §14), und neun technische Schulden bleiben (Speicher im Arbeitsspeicher, keine Rückstau-Kontrolle, keine CI, fest verdrahtete Dashboard-Kennzahlen). Der vollständige Bericht steht in [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md); behandeln Sie diesen Code als gehärtetes Gerüst, nicht als Produktionsdienst.
+6. **Die Code-Gates sind geschlossen, aber das ist weiterhin kein Produktionsdienst**: Release v2.0.2 hat alle acht Freigabe-Gates (G-1~G-8) behoben — jeder Geschäfts-Endpunkt ist authentifiziert, die Webhook-Signaturprüfung ist standardmäßig aktiv, die beiden Nebenläufigkeits-Rennen sind geschlossen, und die Injektions-Mustertabelle deckt nun 33 Regeln in zehn Sprachen ab. Release v2.1.0 hat die drei Skalierungs-Gates ergänzt (G-9~G-11): der übersetzte Graph wird zwischengespeichert statt pro Nachricht neu gebaut, die Persistenz kann nach Postgres schreiben, und ein langsamer Verbraucher stößt auf eine begrenzte Warteschlange, statt sie endlos wachsen zu lassen. Die Suite ist grün: 218 Fälle, 0 Fehlschläge, 0 gesperrte Lücken. Was einen echten Start noch blockiert, ist nicht die Codesicherheit, sondern die fehlenden Eingaben: acht Entscheidungen benötigen echte Geschäftsdaten und Zugangsdaten (siehe §14), und sechs technische Schulden bleiben (keine CI, fest verdrahtete Dashboard-Kennzahlen, die 241 MB schwere Spracherkennungs-Abhängigkeit und drei kleinere). Der vollständige Bericht steht in [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md); behandeln Sie diesen Code als gehärtetes Gerüst, nicht als Produktionsdienst.
 
 ### 13.4 Nicht im Umfang
 
@@ -478,7 +480,8 @@ Acht Entscheidungen benötigen weiterhin Eingaben von außerhalb dieses Reposito
 ```bash
 uv sync
 uv run pytest -q                              # unit and contract tests
-python scripts/run_test_suite.py             # four layers + load benchmark (about 3.5 min)
+python -m pytest tests/test_postgres_repository.py -v   # real PostgreSQL integration
+python scripts/run_test_suite.py             # four layers + load benchmark (about 4 min)
 python scripts/bench.py                       # load benchmark only
 python scripts/check_docs_consistency.py --root .   # documentation consistency
 ```

@@ -52,6 +52,7 @@ DOCS = {
     "TEST_REPORT.md": "docs/TEST_REPORT.md",
     "RELEASE_NOTES_v2.0.md": "docs/RELEASE_NOTES_v2.0.md",
     "RELEASE_NOTES_v2.0.2.md": "docs/RELEASE_NOTES_v2.0.2.md",
+    "RELEASE_NOTES_v2.1.0.md": "docs/RELEASE_NOTES_v2.1.0.md",
     "README.md": "README.md",
     "README.zh-CN.md": "README.zh-CN.md",
     "README.zh-TW.md": "README.zh-TW.md",
