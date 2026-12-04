@@ -4,11 +4,12 @@
   L1 单元回归    仓库原有 tests/
   L2 安全专项    提示词注入、API 安全、故障注入
   L3 并发专项    幂等、线程安全、上下文隔离
-  L4 压力基准    scripts/bench.py 六个场景
+  L4 压力基准    scripts/bench.py 九个场景
 
 用法：
   uv run python scripts/run_test_suite.py                # 全跑
   uv run python scripts/run_test_suite.py --skip-bench    # 跳过压测
+  uv run python scripts/run_test_suite.py --junit-dir reports/ci   # 额外产出每层 junit XML
 """
 
 from __future__ import annotations
@@ -26,14 +27,17 @@ ROOT = Path(__file__).resolve().parents[1]
 UTC = timezone.utc
 
 LAYERS = [
-    ("L1_baseline", "单元回归", ["tests/test_guards.py", "tests/test_contracts.py", "tests/test_ingest.py", "tests/test_identity.py", "tests/test_localize.py", "tests/test_multilingual.py", "tests/test_retrieval.py", "tests/test_route.py", "tests/test_gate.py", "tests/test_agent_e2e.py", "tests/test_api.py", "tests/test_postgres.py", "tests/test_postgres_repository.py"]),
+    ("L1_baseline", "单元回归", ["tests/test_guards.py", "tests/test_contracts.py", "tests/test_ingest.py", "tests/test_identity.py", "tests/test_localize.py", "tests/test_multilingual.py", "tests/test_retrieval.py", "tests/test_route.py", "tests/test_gate.py", "tests/test_agent_e2e.py", "tests/test_api.py", "tests/test_postgres.py", "tests/test_postgres_repository.py", "tests/test_ci_guard.py"]),
     ("L2_security", "安全专项", ["tests/test_security_injection.py", "tests/test_security_api.py", "tests/test_fault_injection.py"]),
     ("L3_concurrency", "并发专项", ["tests/test_concurrency.py", "tests/test_backpressure.py", "tests/test_backpressure_api.py"]),
 ]
 
 
-def _run_pytest(targets: list[str]) -> dict:
-    cmd = [sys.executable, "-m", "pytest", "-q", "--tb=line", "-p", "no:cacheprovider", *targets]
+def _run_pytest(targets: list[str], junit_path: str | None = None) -> dict:
+    cmd = [sys.executable, "-m", "pytest", "-q", "--tb=line", "-p", "no:cacheprovider"]
+    if junit_path:
+        cmd.append(f"--junitxml={junit_path}")
+    cmd.extend(targets)
     started = time.perf_counter()
     proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
     duration = time.perf_counter() - started
@@ -46,6 +50,7 @@ def _run_pytest(targets: list[str]) -> dict:
         "stdout_tail": "\n".join(tail[-25:]),
         "stderr_tail": "\n".join((proc.stderr or "").strip().splitlines()[-15:]),
         "command": " ".join(cmd),
+        "junit_xml": junit_path or "",
     }
 
 
@@ -54,9 +59,17 @@ def main() -> None:
     parser.add_argument("--skip-bench", action="store_true")
     parser.add_argument("--rounds", type=int, default=200)
     parser.add_argument("--out", default="")
+    parser.add_argument(
+        "--junit-dir",
+        default="",
+        help="每层 junit XML 的输出目录。不给则不产出，行为与 v2.1.0 一致。",
+    )
     args = parser.parse_args()
 
     os.environ.setdefault("PYTHONHASHSEED", "0")
+    junit_dir = Path(args.junit_dir) if args.junit_dir else None
+    if junit_dir is not None:
+        junit_dir.mkdir(parents=True, exist_ok=True)
     report: dict = {
         "generated_at": datetime.now(UTC).isoformat(),
         "python": sys.version.split()[0],
@@ -68,7 +81,8 @@ def main() -> None:
     total_started = time.perf_counter()
     for key, name, targets in LAYERS:
         print(f"[suite] {key} ({name}) ...", flush=True)
-        report["layers"][key] = {"name": name, "targets": targets, **_run_pytest(targets)}
+        junit_path = str(junit_dir / f"{key}.xml") if junit_dir is not None else None
+        report["layers"][key] = {"name": name, "targets": targets, **_run_pytest(targets, junit_path)}
         print(f"[suite] {key}: {report['layers'][key]['summary_line']}", flush=True)
 
     if not args.skip_bench:

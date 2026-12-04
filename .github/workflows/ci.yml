@@ -1,0 +1,250 @@
+# Eva 持续集成流水线
+#
+# 落地依据：docs/实施计划.md §9.3（P-2 增量包）
+#   T-201 运行环境与依赖锁定 → T-202 流水线骨架 → T-203 PG 集成测试真跑
+#   → T-204 报告产出 → T-205 失败阻断合并（ruleset）
+#
+# 关闭的升级项：UP-18（无持续集成流水线）
+# 对应需求：FR-13.1（每次提交运行单元与契约测试）、NFR-M3（每次提交必跑）
+#
+# 三个常驻 job 的分工：
+#   docs      —— 文档交叉一致性门禁（零依赖，秒级，最快的守门员）
+#   tests     —— L1/L2/L3 单元与契约测试（含 16 条真实 PostgreSQL 集成用例）
+#   coverage  —— 覆盖率产出（供 T-71 判定 85% / 70% 阈值用）
+#   load      —— L4 压测，仅手动触发与每日定时，不进常驻流水线
+
+name: CI
+
+on:
+  push:
+    # 任意分支的提交都跑：NFR-M3 要求"每次提交必跑单元与契约测试"
+    branches:
+      - "**"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      rounds:
+        description: "压测轮数（仅 load job 使用）"
+        required: false
+        default: "200"
+  schedule:
+    # 每日 UTC 19:00（北京时间次日 03:00）跑一次压测，看趋势
+    - cron: "0 19 * * *"
+
+# 同分支的新推送取消旧运行，避免排队浪费额度
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # CI 跑在美国 runner 上，官方 PyPI 可达；本机默认走清华镜像（见 pyproject.toml）
+  UV_DEFAULT_INDEX: https://pypi.org/simple
+  # 固定 uv 版本：不同 uv 版本对锁文件格式的处理可能不同，会让"锁定的环境"名不副实
+  UV_VERSION: "0.12.13"
+  PYTHON_VERSION: "3.11"
+
+jobs:
+  # ---------------------------------------------------------------------
+  # 文档门禁：只依赖标准库，3 秒出结果
+  # ---------------------------------------------------------------------
+  docs:
+    name: docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      # check_docs_consistency.py 只用 argparse / re / sys / pathlib，
+      # 不需要装任何依赖——这是它能当"最快守门员"的原因。
+      - name: 文档交叉一致性校验
+        run: python scripts/check_docs_consistency.py
+
+  # ---------------------------------------------------------------------
+  # 单元与契约测试：含真实 PostgreSQL 集成用例
+  # ---------------------------------------------------------------------
+  tests:
+    name: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: eva_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # 给到测试夹具，PostgresRepository 集成用例会直接连它，不再走 pgserver
+      EVA_TEST_PG_URL: postgresql://postgres:postgres@localhost:5432/eva_test?connect_timeout=10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      # 锁文件与 pyproject 不同步时这里直接失败，不静默重新解析版本
+      - name: 安装依赖（严格按 uv.lock）
+        run: uv sync --locked --all-groups
+
+      # 连不上就在装完依赖后立刻报错，不要等到测试跑一半才发现
+      - name: 检查 PostgreSQL 可达
+        run: |
+          uv run --no-sync python -c "
+          import os, psycopg
+          with psycopg.connect(os.environ['EVA_TEST_PG_URL']) as conn:
+              with conn.cursor() as cur:
+                  cur.execute('select version()')
+                  print('PostgreSQL 可达：', cur.fetchone()[0][:40])
+          "
+
+      - name: 跑 L1 / L2 / L3 三层测试
+        run: |
+          uv run --no-sync python scripts/run_test_suite.py \
+            --skip-bench \
+            --junit-dir reports/ci \
+            --out reports/ci/test_suite.json
+
+      # 关键守卫：Postgres 集成用例在无数据库时会"整体跳过且退出码为 0"，
+      # 光看退出码会把"什么都没测"显示成全绿。这里从 junit XML 里读真实状态。
+      - name: 测试真实性守卫（无跳过、无失败）
+        run: uv run --no-sync python scripts/ci_guard.py --junit-dir reports/ci --expect-pg-cases 16
+
+      - name: 上传测试报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: reports/ci/
+          retention-days: 30
+
+  # ---------------------------------------------------------------------
+  # 覆盖率：供 T-71 判定 NFR-M2 的 85% / 70% 阈值
+  # ---------------------------------------------------------------------
+  coverage:
+    name: coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: eva_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      EVA_TEST_PG_URL: postgresql://postgres:postgres@localhost:5432/eva_test?connect_timeout=10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - name: 安装依赖（严格按 uv.lock）
+        run: uv sync --locked --all-groups
+
+      - name: 跑测试并采集覆盖率
+        run: |
+          uv run --no-sync python -m pytest tests/ -q \
+            --junitxml=reports/ci/pytest.xml \
+            --cov \
+            --cov-report=xml:reports/ci/coverage.xml \
+            --cov-report=term
+
+      - name: 上传覆盖率报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: reports/ci/
+          retention-days: 30
+
+  # ---------------------------------------------------------------------
+  # 压测：手动触发或每日定时，不进常驻流水线
+  #
+  # 注意：CI 机器的 CPU 与本机不同，这里的数字**不可与测试报告里的
+  # 数字直接对比**。本机口径的报告数字以 docs/TEST_REPORT.md 为准，
+  # 本 job 的用途是看趋势有没有突变，不是复现报告数字。
+  # ---------------------------------------------------------------------
+  load:
+    name: load
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: eva_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      EVA_TEST_PG_URL: postgresql://postgres:postgres@localhost:5432/eva_test?connect_timeout=10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - name: 安装依赖（严格按 uv.lock）
+        run: uv sync --locked --all-groups
+
+      - name: 跑九个场景压测
+        run: |
+          uv run --no-sync python scripts/bench.py \
+            --rounds "${{ github.event.inputs.rounds || '200' }}"
+
+      - name: 上传压测报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: load-report
+          path: reports/
+          retention-days: 30

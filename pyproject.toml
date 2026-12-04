@@ -38,6 +38,19 @@ packages = ["packages/eva_core", "packages/eva_evals", "apps"]
 [tool.uv]
 package = true
 
+# 默认索引指向清华镜像。
+#
+# 为什么要显式声明：uv.lock 里记录的是索引 URL，本机与 CI 的可达镜像不同。
+# 显式声明后，lock 的 source 与运行时 index 一致，本机 `uv sync --locked`
+# 直接按锁内 URL 下载，不重新解析（快，也不会因为官方 PyPI 不可达而卡住）。
+#
+# CI 通过 UV_DEFAULT_INDEX=https://pypi.org/simple 覆盖成官方 PyPI——
+# 覆盖后 index 与 lock 不一致，uv 会重新解析索引，但版本仍受锁约束。
+[[tool.uv.index]]
+name = "tuna"
+url = "https://pypi.tuna.tsinghua.edu.cn/simple"
+default = true
+
 [tool.pytest.ini_options]
 pythonpath = ["packages", "."]
 asyncio_mode = "auto"
