@@ -271,8 +271,9 @@ eva/
 │   ├── 实施计划.md            Implementation plan
 │   ├── API.md                Interface contract
 │   ├── CONTRACT.md           Engineering contract
-│   ├── TEST_REPORT.md        Test report (scope, 161 cases, load results, defects, gates)
-│   └── RELEASE_NOTES_v2.0.md Release notes
+│   ├── TEST_REPORT.md        Test report (scope, 170 cases, load results, defects, gates)
+│   ├── RELEASE_NOTES_v2.0.md Release notes for the V2.0 document set
+│   └── RELEASE_NOTES_v2.0.2.md Release notes for the gate-closing release
 ├── scripts/
 │   ├── check_docs_consistency.py  Documentation consistency checker
 │   ├── bench.py              Load benchmark (six scenarios)
@@ -414,7 +415,8 @@ A fonte única da verdade é [`docs/PRD.md`](docs/PRD.md) §26. Os que você mai
 | [`docs/实施计划.md`](docs/实施计划.md) | Você quiser saber o que construir primeiro, as dependências, como cada portão é aprovado e a lista de verificação de lançamento |
 | [`docs/API.md`](docs/API.md) | Você estiver integrando com o serviço ou precisar dos códigos de erro e dos pontos de permissão |
 | [`docs/CONTRACT.md`](docs/CONTRACT.md) | **Antes de escrever código** — regras de dependência, invariantes, requisitos de teste, lista de revisão |
-| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | Você quer o relatório de testes completo: escopo, método, 161 casos, resultados de carga, os 19 defeitos e os gates de liberação |
+| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | Você quer o relatório de testes completo: escopo, método, 170 casos, resultados de carga, os 19 defeitos e os gates de liberação |
+| [`docs/RELEASE_NOTES_v2.0.2.md`](docs/RELEASE_NOTES_v2.0.2.md) | Você quer as notas da versão que fechou os oito gates: o que mudou, como implantá-la e o que ainda bloqueia uma liberação real |
 | [`scripts/check_docs_consistency.py`](scripts/check_docs_consistency.py) | Você alterou um documento e quer provar que ele ainda concorda com os demais |
 
 ---
@@ -446,7 +448,7 @@ A V2.0 cobre **24 melhorias** sobre a linha de base, em quatro camadas: 5 bloque
 3. **As pontuações de avaliação não são critério de lançamento**: conjuntos sintéticos e gerados por reversão rodam otimistas diante de uma distribuição real. Os relatórios carregam esse aviso na primeira tela.
 4. **O contexto de múltiplos turnos cobre apenas uma conversa**: o histórico do cliente entre conversas ainda não é agregado.
 5. **O papel de auditor somente leitura não vê o corpo dos rascunhos**: isso é controle de acesso intencional, não um bug.
-6. **Esta versão não passou no gate de liberação**: uma execução completa de 161 casos revelou 5 defeitos críticos (sem autenticação nas APIs, verificação de assinatura de webhook desligada por padrão, duas corridas de concorrência reproduzíveis de forma determinística e uma tabela de padrões de injeção que deixa passar todas as tentativas de contorno). O relatório completo está em [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md); trate este código como um esqueleto, não como um serviço de produção.
+6. **Os gates de código estão fechados, mas ainda não é um serviço de produção**: a versão v2.0.2 corrigiu todos os oito gates de liberação (G-1~G-8) — todos os endpoints de negócio estão autenticados, a verificação de assinatura de webhook está ligada por padrão, as duas corridas de concorrência foram fechadas e a tabela de padrões de injeção agora cobre 33 regras em dez idiomas. A suíte está verde: 170 casos, 0 falhas, 0 lacunas bloqueadas. O que ainda impede uma liberação real não é a segurança do código, mas as entradas que faltam: oito decisões exigem dados de negócio e credenciais reais (veja §14), e restam nove dívidas técnicas (armazenamento em memória, sem contrapressão, sem integração contínua, métricas do painel fixas em código). O relatório completo está em [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md); trate este código como um esqueleto endurecido, não como um serviço de produção.
 
 ### 13.4 Fora de escopo
 

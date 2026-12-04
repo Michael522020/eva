@@ -51,6 +51,7 @@ DOCS = {
     "CONTRACT.md": "docs/CONTRACT.md",
     "TEST_REPORT.md": "docs/TEST_REPORT.md",
     "RELEASE_NOTES_v2.0.md": "docs/RELEASE_NOTES_v2.0.md",
+    "RELEASE_NOTES_v2.0.2.md": "docs/RELEASE_NOTES_v2.0.2.md",
     "README.md": "README.md",
     "README.zh-CN.md": "README.zh-CN.md",
     "README.zh-TW.md": "README.zh-TW.md",
@@ -62,7 +63,9 @@ DOCS = {
 }
 
 HEADING_RE = re.compile(r"^(#{2,5})\s+(\d+(?:\.\d+)*(?:[A-Z](?:\.\d+)*)?)[\.、]?\s*(.*)$")
-DOC_MENTION_RE = re.compile(r"`?([\u4e00-\u9fa5A-Za-z_][\u4e00-\u9fa5A-Za-z_.\-]*\.md)`?")
+# 文档名提取引用。字符类必须含数字：RELEASE_NOTES_v2.0.md / RELEASE_NOTES_v2.0.2.md
+# 这类带版本号的文件名若不含数字就无法被识别，§ 引用会静默错位到同一文档的旧版本。
+DOC_MENTION_RE = re.compile(r"`?([\u4e00-\u9fa5A-Za-z_][\u4e00-\u9fa5A-Za-z_.\-0-9]*\.md)`?")
 SEC_REF_RE = re.compile(r"§\s*(\d+(?:\.\d+)*)")
 FR_REF_RE = re.compile(r"§\s*(FR-[0-9.]+|NFR-[A-Z]+[0-9]+)")
 

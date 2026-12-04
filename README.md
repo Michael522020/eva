@@ -271,8 +271,9 @@ eva/
 │   ├── 实施计划.md            Implementation plan
 │   ├── API.md                Interface contract
 │   ├── CONTRACT.md           Engineering contract
-│   ├── TEST_REPORT.md        Test report (scope, 161 cases, load results, defects, gates)
-│   └── RELEASE_NOTES_v2.0.md Release notes
+│   ├── TEST_REPORT.md        Test report (scope, 170 cases, load results, defects, gates)
+│   ├── RELEASE_NOTES_v2.0.md Release notes for the V2.0 document set
+│   └── RELEASE_NOTES_v2.0.2.md Release notes for the gate-closing release
 ├── scripts/
 │   ├── check_docs_consistency.py  Documentation consistency checker
 │   ├── bench.py              Load benchmark (six scenarios)
@@ -414,7 +415,8 @@ The single source of truth is [`docs/PRD.md`](docs/PRD.md) §26. The ones you ch
 | [`docs/实施计划.md`](docs/实施计划.md) | You want to know what to build first, the dependencies, how each gate is passed, and the launch checklist |
 | [`docs/API.md`](docs/API.md) | You are integrating against the service, or need the error codes and permission points |
 | [`docs/CONTRACT.md`](docs/CONTRACT.md) | **Before writing code** — dependency rules, invariants, test requirements, review checklist |
-| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | You want the full test report: scope, method, 161 cases, load results, the 19 defects, and the go-live gates |
+| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | You want the full test report: scope, method, 170 cases, load results, the 19 defects, and the go-live gates |
+| [`docs/RELEASE_NOTES_v2.0.2.md`](docs/RELEASE_NOTES_v2.0.2.md) | You want the notes for the release that closed the eight launch gates: what changed, how to deploy it, and what still blocks a real launch |
 | [`scripts/check_docs_consistency.py`](scripts/check_docs_consistency.py) | You changed a document and want to prove it still agrees with the others |
 
 ---
@@ -446,7 +448,7 @@ V2.0 covers **24 upgrades** over the baseline, in four tiers: 5 blocking, 8 capa
 3. **Evaluation scores are not a launch criterion**: synthetic and reverse-generated sets run optimistic against a real distribution. Reports carry that warning on the first screen.
 4. **Multi-turn context covers one thread only**: cross-thread customer history is not aggregated yet.
 5. **The read-only auditor role cannot see draft bodies**: this is intentional access control, not a bug.
-6. **This release did not pass the launch gate**: a full test run of 161 cases found 5 critical defects (no API authentication, webhook signature verification off by default, two reproducible concurrency races, and an injection pattern table that misses every bypass attempt). The full report is in [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md); treat the code as a skeleton, not a production service.
+6. **The code gates are closed, but this is still not a production service**: the v2.0.2 release fixed all eight launch gates (G-1~G-8) — every business endpoint is authenticated, webhook signatures are verified by default, the two concurrency races are closed, and the injection pattern table now covers 33 rules across ten languages. The suite is green: 170 cases, 0 failures, 0 locked gaps. What still blocks a real launch is not code safety but missing inputs: eight decisions need real business data and credentials (see §14), and nine engineering debts remain (in-memory storage, no backpressure, no CI, hard-coded dashboard metrics). The full report is in [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md); treat this code as a hardened skeleton, not a production service.
 
 ### 13.4 Out of scope
 

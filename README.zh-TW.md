@@ -271,8 +271,9 @@ eva/
 │   ├── 实施计划.md            Implementation plan
 │   ├── API.md                Interface contract
 │   ├── CONTRACT.md           Engineering contract
-│   ├── TEST_REPORT.md        Test report (scope, 161 cases, load results, defects, gates)
-│   └── RELEASE_NOTES_v2.0.md Release notes
+│   ├── TEST_REPORT.md        Test report (scope, 170 cases, load results, defects, gates)
+│   ├── RELEASE_NOTES_v2.0.md Release notes for the V2.0 document set
+│   └── RELEASE_NOTES_v2.0.2.md Release notes for the gate-closing release
 ├── scripts/
 │   ├── check_docs_consistency.py  Documentation consistency checker
 │   ├── bench.py              Load benchmark (six scenarios)
@@ -414,7 +415,8 @@ eva/
 | [`docs/实施计划.md`](docs/实施计划.md) | 想知道先做哪一項、依賴關係、各道關卡如何通過，以及上線清單 |
 | [`docs/API.md`](docs/API.md) | 要對接服務，或需要錯誤碼與權限點 |
 | [`docs/CONTRACT.md`](docs/CONTRACT.md) | **動手寫程式之前**——依賴規則、不變量、測試要求與審核清單 |
-| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | 你想看完整測試報告：範圍、方法、161 條用例、壓測結果、19 項缺陷與放行 Gate |
+| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | 你想看完整測試報告：範圍、方法、170 條用例、壓測結果、19 項缺陷與放行 Gate |
+| [`docs/RELEASE_NOTES_v2.0.2.md`](docs/RELEASE_NOTES_v2.0.2.md) | 你想看關掉八道閘門那版的發布說明：改了什麼、怎麼部署、還剩什麼阻塞上線 |
 | [`scripts/check_docs_consistency.py`](scripts/check_docs_consistency.py) | 你改過某份文件，想證明它仍與其他文件一致 |
 
 ---
@@ -446,7 +448,7 @@ V2.0 相較基線共涵蓋 **24 項**升級，分為四類：5 項阻斷級、8 
 3. **評測分數不可作為上線依據**：合成集與反向生成集相對真實分布會偏樂觀。報告的第一頁會帶上這項警語。
 4. **多輪上下文僅涵蓋同一個會話**：跨會話的客戶歷史尚未聚合。
 5. **唯讀稽核角色看不到草稿本文**：這是刻意的存取控制，不是缺陷。
-6. **本版本未通過上線閘門**：161 條用例的全量測試發現 5 項嚴重缺陷（介面無驗證、Webhook 簽章預設關閉、兩處可確定性重現的並行競態、注入模式表對全部繞過用例漏過）。完整報告見 [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md)；請把這份程式碼當成骨架，而非正式服務。
+6. **程式碼閘門已關，但仍不是正式服務**：v2.0.2 修復了全部八道上線閘門（G-1~G-8）——業務介面全部接入驗證、Webhook 簽章預設開啟、兩處並行競態已閉合、注入模式表擴到涵蓋十種語言的 33 條規則。測試全綠：170 條用例、0 失敗、0 缺口鎖定。真正阻塞上線的已經不是程式碼安全性，而是缺失的輸入：八項決策仍需真實業務資料與憑證（見 §14），另有九項工程債待清（記憶體常駐、無背壓、無 CI、看板指標硬編碼）。完整報告見 [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md)；請把這份程式碼當成已加固的骨架，而非正式服務。
 
 ### 13.4 不在範圍內
 
