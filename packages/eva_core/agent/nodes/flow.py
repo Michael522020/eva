@@ -299,7 +299,11 @@ def route(state: dict[str, object]) -> dict[str, object]:
     customer = _customer(state)
     found = state["retrieval"]
     contains = bool(found.unit_price) or bool(found.lead_time_days and re.search(r"\d", str(state["draft_text"])))
-    confidence = 0.9 if found.unit_price and state["tier"] == LeadTier.A else 0.6
+    confidence = (
+        deps.settings.confidence_grounded_tier_a
+        if found.unit_price and state["tier"] == LeadTier.A
+        else deps.settings.confidence_ungrounded
+    )
     action = route_action(
         risk_flags=list(state["risk_flags"]),
         customer=customer,

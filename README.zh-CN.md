@@ -271,7 +271,7 @@ eva/
 │   ├── 实施计划.md            Implementation plan
 │   ├── API.md                Interface contract
 │   ├── CONTRACT.md           Engineering contract
-│   ├── TEST_REPORT.md        Test report (scope, 250 cases, CI pipeline, load results, defects, gates)
+│   ├── TEST_REPORT.md        Test report (scope, 256 cases, CI pipeline, load results, defects, gates)
 │   ├── RELEASE_NOTES_v2.0.md Release notes for the V2.0 document set
 │   ├── RELEASE_NOTES_v2.0.2.md Release notes for the gate-closing release
 │   ├── RELEASE_NOTES_v2.1.0.md Release notes for the storage and backpressure release
@@ -419,7 +419,7 @@ eva/
 | [`docs/实施计划.md`](docs/实施计划.md) | 你想了解先做什么，依赖关系，每道闸门怎么过，以及上线清单 |
 | [`docs/API.md`](docs/API.md) | 你要对接服务，或需要错误码和权限点 |
 | [`docs/CONTRACT.md`](docs/CONTRACT.md) | **写代码之前** —— 依赖规则、不变量、测试要求、审核清单 |
-| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | 你想看完整测试报告：范围、方法、250 条用例、压测结果、20 项缺陷与放行 Gate |
+| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | 你想看完整测试报告：范围、方法、256 条用例、压测结果、20 项缺陷与放行 Gate |
 | [`docs/RELEASE_NOTES_v2.0.2.md`](docs/RELEASE_NOTES_v2.0.2.md) | 你想看关掉八道闸门那版的发布说明：改了什么、怎么部署、还剩什么阻塞上线 |
 | [`docs/RELEASE_NOTES_v2.1.0.md`](docs/RELEASE_NOTES_v2.1.0.md) | 你想看加入落库、背压与图编译缓存那一版的说明：改了什么、怎么部署、202/429 响应语义 |
 | [`docs/RELEASE_NOTES_v2.2.0.md`](docs/RELEASE_NOTES_v2.2.0.md) | 你想看接入持续集成流水线那一版的说明：改了什么、防假绿守卫怎么拦、CI 抓到的真实依赖缺陷、分支保护怎么配 |
@@ -454,7 +454,7 @@ V2.0 在基线之上覆盖 **24 项升级**，分为四类：5 项阻断项、8 
 3. **评测分数不是上线标准**：合成数据集和反向生成的数据集相对真实分布跑出来的结果偏乐观。报告首页会带上这条提醒。
 4. **多轮上下文只覆盖单个会话**：跨会话的客户历史尚未聚合。
 5. **只读审计角色看不到草稿正文**：这是有意为之的访问控制，不是缺陷。
-6. **代码闸门已关，但仍不是生产服务**：v2.0.2 修复了全部八道上线闸门（G-1~G-8）——业务接口全部接入鉴权、Webhook 签名默认开启、两处并发竞态已闭合、注入模式表扩到覆盖十种语言的 33 条规则。v2.1.0 又补上三道规模化闸门（G-9~G-11）：编译好的图被缓存复用而不是每条消息重编一次，存储可落库到 Postgres，慢消费者撞上有界队列而不是无限增长。v2.2.0 再补上持续集成这道闸门（G-12）：每次提交都要跑三道检查——文档门禁、对着真实 PostgreSQL 的三层测试、覆盖率——并且分支规则挡住没跑绿的合并。测试全绿：250 条用例、0 失败、0 缺口锁定。真正阻塞上线的已经不是代码安全性，而是缺失的输入：八项决策仍需真实业务数据与凭据（见 §14），另有两项工程债待清（241 MB 的语言检测依赖，置信度常量与白名单阈值解耦）。本版的 P-3 增量包又补上启动净化闸门（G-13）：`on_event` 迁到 `lifespan`，预跑样本改为默认关闭。D-20 专项修复让文档化的 `EVA_*` 环境变量全部生效（G-14）。P-6 增量包又补上看板指标闸门（G-15）：每项指标都给出目标值与实测值，无数据源的指标显式返回 null 而非硬编码字符串。完整报告见 [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md)；请把这份代码当作已加固的骨架，而非生产服务。
+6. **代码闸门已关，但仍不是生产服务**：v2.0.2 修复了全部八道上线闸门（G-1~G-8）——业务接口全部接入鉴权、Webhook 签名默认开启、两处并发竞态已闭合、注入模式表扩到覆盖十种语言的 33 条规则。v2.1.0 又补上三道规模化闸门（G-9~G-11）：编译好的图被缓存复用而不是每条消息重编一次，存储可落库到 Postgres，慢消费者撞上有界队列而不是无限增长。v2.2.0 再补上持续集成这道闸门（G-12）：每次提交都要跑三道检查——文档门禁、对着真实 PostgreSQL 的三层测试、覆盖率——并且分支规则挡住没跑绿的合并。测试全绿：256 条用例、0 失败、0 缺口锁定。真正阻塞上线的已经不是代码安全性，而是缺失的输入：八项决策仍需真实业务数据与凭据（见 §14），另有一项工程债待清（241 MB 的语言检测依赖）。本版的 P-3 增量包又补上启动净化闸门（G-13）：`on_event` 迁到 `lifespan`，预跑样本改为默认关闭。D-20 专项修复让文档化的 `EVA_*` 环境变量全部生效（G-14）。P-6 增量包又补上看板指标闸门（G-15）：每项指标都给出目标值与实测值，无数据源的指标显式返回 null 而非硬编码字符串。P-5 增量包又补上置信度解耦闸门（G-16）：路由产出的置信度不再等于白名单阈值，该项检查才真正具备筛选能力。完整报告见 [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md)；请把这份代码当作已加固的骨架，而非生产服务。
 
 ### 13.4 不在范围内
 

@@ -88,6 +88,14 @@ class Settings(BaseSettings):
     auto_send_min_inquiries: int = 5
     auto_send_whitelist_confidence: float = 0.9
 
+    # 路由产出的置信度（D-16）。
+    # 此前写死为 0.9 / 0.6，而 0.9 恰好等于上面的白名单阈值，
+    # 导致「tier A + 有单价」的件白名单置信度条件必然通过，形同虚设。
+    # 取 0.92 让两者不再是同一个数；放行行为不变（0.92 仍高于阈值）。
+    # 真正的置信度需等 Q-05 模型选型后改为模型输出——属业务方输入，不得代填。
+    confidence_grounded_tier_a: float = 0.92
+    confidence_ungrounded: float = 0.60
+
     im_send_hour_start: int = Field(default=8, ge=0, le=23)
     im_send_hour_end: int = Field(default=20, ge=0, le=23)
 
