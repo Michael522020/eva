@@ -11,7 +11,8 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from difflib import unified_diff
@@ -70,7 +71,7 @@ app.state.dedupe = build_dedupe(settings.redis_url)
 app.state.started_at = datetime.now(UTC)
 # 峰值判定与异步队列（契约 Q-01~Q-06）。
 app.state.peak = PeakDetector(settings.peak_threshold_per_minute)
-# worker 在 startup 里创建：处理函数定义在下方，
+# worker 在 lifespan 里创建：处理函数 _process_queued 定义在下方，
 # 模块顶层就构造会撞上"名字还没定义"。
 app.state.worker = None
 
@@ -143,9 +144,14 @@ class WebhookPayload(BaseModel):
         return payload
 
 
-@app.on_event("startup")
-def preload_samples() -> None:
-    sample_dir = repo_root() / "docs" / "inbound_samples"
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """启动与关停。
+
+    worker 必须在 yield 之前启动、在 finally 里关停：
+    不关停的话，进程退出时队列里未处理的件直接消失——
+    那些件渠道已经收到 202，以为处理了。
+    """
     if deps.queue is not None:
         app.state.worker = QueueWorker(
             deps.queue,
@@ -153,24 +159,28 @@ def preload_samples() -> None:
             count=settings.queue_workers,
         )
         app.state.worker.start()
-    if not sample_dir.is_dir():
-        return
-    for path in sorted(sample_dir.glob("*.json")):
-        message = load_sample(path, settings)
-        if deps.repo.get_decision(message.message_id) is not None:
-            continue
-        run_message(message, deps)
+
+    # 预跑样本默认关闭（D-19）：假件混进真实待审队列会让运维分不清。
+    # 演示环境显式设 EVA_PRELOAD_SAMPLES=true 打开。
+    if settings.preload_samples:
+        sample_dir = repo_root() / "docs" / "inbound_samples"
+        if sample_dir.is_dir():
+            for path in sorted(sample_dir.glob("*.json")):
+                message = load_sample(path, settings)
+                if deps.repo.get_decision(message.message_id) is not None:
+                    continue
+                run_message(message, deps)
+
+    try:
+        yield
+    finally:
+        if app.state.worker is not None:
+            app.state.worker.stop(timeout=5.0)
 
 
-@app.on_event("shutdown")
-def stop_worker() -> None:
-    """关停时停 worker。
-
-    不停的话，进程退出时队列里未处理的件直接消失——
-    那些件渠道已经收到 202，以为处理了。
-    """
-    if app.state.worker is not None:
-        app.state.worker.stop(timeout=5.0)
+# lifespan 定义在 app 构造之后（它依赖 _process_queued），所以后置挂载。
+# 走 router.lifespan_context 而不是重新构造 app，避免动其他已注册的中间件。
+app.router.lifespan_context = lifespan
 
 
 @app.middleware("http")

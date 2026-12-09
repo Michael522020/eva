@@ -271,7 +271,7 @@ eva/
 │   ├── 实施计划.md            Implementation plan
 │   ├── API.md                Interface contract
 │   ├── CONTRACT.md           Engineering contract
-│   ├── TEST_REPORT.md        Test report (scope, 227 cases, CI pipeline, load results, defects, gates)
+│   ├── TEST_REPORT.md        Test report (scope, 245 cases, CI pipeline, load results, defects, gates)
 │   ├── RELEASE_NOTES_v2.0.md Release notes for the V2.0 document set
 │   ├── RELEASE_NOTES_v2.0.2.md Release notes for the gate-closing release
 │   ├── RELEASE_NOTES_v2.1.0.md Release notes for the storage and backpressure release
@@ -419,7 +419,7 @@ eva/
 | [`docs/实施计划.md`](docs/实施计划.md) | 想知道先做哪一項、依賴關係、各道關卡如何通過，以及上線清單 |
 | [`docs/API.md`](docs/API.md) | 要對接服務，或需要錯誤碼與權限點 |
 | [`docs/CONTRACT.md`](docs/CONTRACT.md) | **動手寫程式之前**——依賴規則、不變量、測試要求與審核清單 |
-| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | 你想看完整測試報告：範圍、方法、227 條用例、壓測結果、19 項缺陷與放行 Gate |
+| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | 你想看完整測試報告：範圍、方法、245 條用例、壓測結果、20 項缺陷與放行 Gate |
 | [`docs/RELEASE_NOTES_v2.0.2.md`](docs/RELEASE_NOTES_v2.0.2.md) | 你想看關掉八道閘門那版的發布說明：改了什麼、怎麼部署、還剩什麼阻塞上線 |
 | [`docs/RELEASE_NOTES_v2.1.0.md`](docs/RELEASE_NOTES_v2.1.0.md) | 你想看加入落庫、背壓與圖編譯快取那一版的說明：改了什麼、怎麼部署、202/429 回應語意 |
 | [`docs/RELEASE_NOTES_v2.2.0.md`](docs/RELEASE_NOTES_v2.2.0.md) | 你想看接入持續整合流水線那一版的說明：改了什麼、防假綠守衛怎麼攔、CI 抓到的真實相依缺陷、分支保護怎麼設 |
@@ -454,7 +454,7 @@ V2.0 相較基線共涵蓋 **24 項**升級，分為四類：5 項阻斷級、8 
 3. **評測分數不可作為上線依據**：合成集與反向生成集相對真實分布會偏樂觀。報告的第一頁會帶上這項警語。
 4. **多輪上下文僅涵蓋同一個會話**：跨會話的客戶歷史尚未聚合。
 5. **唯讀稽核角色看不到草稿本文**：這是刻意的存取控制，不是缺陷。
-6. **程式碼閘門已關，但仍不是正式服務**：v2.0.2 修復了全部八道上線閘門（G-1~G-8）——業務介面全部接入驗證、Webhook 簽章預設開啟、兩處並行競態已閉合、注入模式表擴到涵蓋十種語言的 33 條規則。v2.1.0 又補上三道規模化閘門（G-9~G-11）：編譯好的圖被快取複用而不是每則訊息重編一次，儲存可落庫到 Postgres，慢消費者撞上有界佇列而不是無限增長。v2.2.0 再補上持續整合這道閘門（G-12）：每次提交都要跑三道檢查——文件閘門、對著真實 PostgreSQL 的三層測試、覆蓋率——並且分支規則擋住沒跑綠的合併。測試全綠：227 條用例、0 失敗、0 缺口鎖定。真正阻塞上線的已經不是程式碼安全性，而是缺失的輸入：八項決策仍需真實業務資料與憑證（見 §14），另有五項工程債待清（看板指標硬編碼、241 MB 的語言偵測相依，以及三項較小的）。完整報告見 [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md)；請把這份程式碼當成已加固的骨架，而非正式服務。
+6. **程式碼閘門已關，但仍不是正式服務**：v2.0.2 修復了全部八道上線閘門（G-1~G-8）——業務介面全部接入驗證、Webhook 簽章預設開啟、兩處並行競態已閉合、注入模式表擴到涵蓋十種語言的 33 條規則。v2.1.0 又補上三道規模化閘門（G-9~G-11）：編譯好的圖被快取複用而不是每則訊息重編一次，儲存可落庫到 Postgres，慢消費者撞上有界佇列而不是無限增長。v2.2.0 再補上持續整合這道閘門（G-12）：每次提交都要跑三道檢查——文件閘門、對著真實 PostgreSQL 的三層測試、覆蓋率——並且分支規則擋住沒跑綠的合併。測試全綠：245 條用例、0 失敗、0 缺口鎖定。真正阻塞上線的已經不是程式碼安全性，而是缺失的輸入：八項決策仍需真實業務資料與憑證（見 §14），另有三項工程債待清（看板指標硬編碼、241 MB 的語言偵測相依，置信度常數與白名單閾值解耦）。本版的 P-3 增量包又補上啟動淨化閘門（G-13）：`on_event` 遷到 `lifespan`，預跑樣本改為預設關閉。D-20 專案修復讓文件化的 `EVA_*` 環境變數全部生效（G-14）。完整報告見 [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md)；請把這份程式碼當成已加固的骨架，而非正式服務。
 
 ### 13.4 不在範圍內
 
