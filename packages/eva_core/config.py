@@ -11,7 +11,10 @@ log = get_logger("eva.config")
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    # 所有环境变量统一带 EVA_ 前缀（文档口径，见 docs/API.md）。
+    # 之前没配前缀时 pydantic 按字段名匹配，文档里写的 EVA_* 全部无效——
+    # 例如 EVA_REPOSITORY=postgres 实际读到 memory，静默违背契约 R-07。
+    model_config = SettingsConfigDict(env_file=".env", env_prefix="EVA_", extra="ignore")
 
     llm_api_key: str = ""
     llm_base_url: str = "https://api.openai.com/v1"
@@ -23,7 +26,8 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379/0"
 
     # 仓储实现。postgres 不可达时进程启动失败，不静默退回内存（契约 R-07）。
-    repository_backend: str = "memory"
+    # 文档口径是 EVA_REPOSITORY（不是 EVA_REPOSITORY_BACKEND），显式钉住别名。
+    repository_backend: str = Field(default="memory", validation_alias="EVA_REPOSITORY")
     db_pool_size: int = Field(default=20, ge=1, le=100)
     db_connect_timeout: float = Field(default=5.0, gt=0)
 
@@ -42,12 +46,24 @@ class Settings(BaseSettings):
     synthetic_data: bool = True
     # 接入端点默认必须验签。密钥没配时一律拒绝服务（fail-closed），
     # 不允许「本地联调方便」把生产也一起放开。
-    allow_unsigned_webhooks: bool = False
-    alibaba_webhook_secret: str = ""
+    #
+    # 这两个变量文档口径本来就不带 EVA_ 前缀（ALIBABA_WEBHOOK_SECRET /
+    # ALLOW_UNSIGNED_WEBHOOKS），加 env_prefix 后会读不到，导致签名密钥
+    # 变空、所有 webhook 请求 401。用 alias 显式钉住，保持向后兼容。
+    allow_unsigned_webhooks: bool = Field(
+        default=False, validation_alias="ALLOW_UNSIGNED_WEBHOOKS"
+    )
+    alibaba_webhook_secret: str = Field(
+        default="", validation_alias="ALIBABA_WEBHOOK_SECRET"
+    )
     whatsapp_app_secret: str = ""
     # 令牌到角色的映射，JSON 格式：{"<token>": "<role>"}。
     # 只从环境变量注入（A-05）。不配置就是没人能通过业务接口，默认拒绝。
-    eva_api_tokens: dict[str, str] = {}
+    # 字段名自带 eva_，加 env_prefix 后会变成 EVA_EVA_API_TOKENS，
+    # 显式钉住别名保持文档口径 EVA_API_TOKENS 不变。
+    eva_api_tokens: dict[str, str] = Field(
+        default_factory=dict, validation_alias="EVA_API_TOKENS"
+    )
 
     langfuse_host: str = ""
     langfuse_public_key: str = ""
@@ -61,6 +77,11 @@ class Settings(BaseSettings):
     prompt_version: str = "draft.j2@2026-10-27"
     data_dir: str = "data"
     samples_dir: str = "docs/inbound_samples"
+
+    # 启动时是否把 docs/inbound_samples 预跑进人审队列。
+    # 默认关闭（D-19）：预跑会把假件混进真实待审队列，
+    # 运维看到的队列里分不清哪些是真实询盘。演示环境显式打开即可。
+    preload_samples: bool = False
 
     auto_send_whitelist_intents: str = "spec,moq,shipping"
     auto_send_min_orders: int = 1
