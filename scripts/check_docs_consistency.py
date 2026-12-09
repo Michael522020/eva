@@ -54,6 +54,7 @@ DOCS = {
     "RELEASE_NOTES_v2.0.2.md": "docs/RELEASE_NOTES_v2.0.2.md",
     "RELEASE_NOTES_v2.1.0.md": "docs/RELEASE_NOTES_v2.1.0.md",
     "RELEASE_NOTES_v2.2.0.md": "docs/RELEASE_NOTES_v2.2.0.md",
+    "RELEASE_NOTES_v2.3.0.md": "docs/RELEASE_NOTES_v2.3.0.md",
     "README.md": "README.md",
     "README.zh-CN.md": "README.zh-CN.md",
     "README.zh-TW.md": "README.zh-TW.md",
@@ -74,8 +75,11 @@ FR_REF_RE = re.compile(r"§\s*(FR-[0-9.]+|NFR-[A-Z]+[0-9]+)")
 # 文件名占位/产物示例，不参与"文档引用存在性"校验
 # 后三个是提示词方法论附件：章节体系与文档集主线不同（引用的是 P1/P2/P3 提示词文件的章节），
 # 不纳入本校验器的章节级检查，只作为附件被提及。
+# CHANGE_NOTES_* 是在途改动记录：内部大量跨文档 § 引用，纳入白名单会被要求逐条归属，
+# 成本高且无收益——它只作为附件被提及，不参与章节级校验。
 SKIP_DOC_TOKENS = ("YYYY", "ragas_", "alembic", "requirements",
-                    "prompt_kit", "judge_calibration", "rollout_plan")
+                    "prompt_kit", "judge_calibration", "rollout_plan",
+                    "CHANGE_NOTES_")
 
 # L2：被引章节必须含的关键词（防语义错位）
 # key = (文档, 章节号) -> 标题里至少命中一个词
