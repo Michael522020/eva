@@ -492,15 +492,32 @@ def dashboard(principal: Principal = Depends(_principal(Permission.dashboard_rea
         "edit_rate": edit_rate,
         "reject_reason_top3": [{"reason": name, "count": count} for name, count in top],
         "backpressure": _backpressure_stats(),
-        "targets": {
-            "首次响应时长P50": "< 3 分钟",
-            "买家回复率": "55%",
-            "人工修改率": "< 30%",
-            "Guard误放行": "0",
-            "Guard误拦率": "< 8%",
-            "语言误判率": "< 1%",
-        },
+        "targets": _dashboard_targets(edit_rate),
         "note": "占位数据没有真实买家回复，回复率和耗时不下算成达标。",
+    }
+
+
+def _dashboard_targets(edit_rate: float | None) -> dict[str, dict[str, object]]:
+    """看板验收指标：target 是 PRD 验收目标，actual 是当前实测。
+
+    `actual` 为 None 表示**没有数据源**，不是「实测为零」——
+    PRD.md 用户旅程表「看盘」行明确要求「指标未采集到时显式显示数据不足，不用 0 冒充」。
+
+    只有「人工修改率」有真实数据源（list_feedback 的 accept/edit 计数）。
+    其余四项缺数据源，原因见 docs/实施计划.md §9.6.2：
+    - 首次响应时长：ReplyDecision 无时间戳，save_outbound 在生产代码中从未被调用
+    - Guard 误放行 / 误拦率：需人工标注事件
+    - 语言误判率：需人工纠正语言的事件
+
+    「买家回复率」已整体移除：它是竞品（OKKI）口径，PRD.md 竞品分析一节已判定
+    「借用竞品口径而非自证口径的错误」，留着会被文档门禁判为残留。
+    """
+    return {
+        "首次响应时长P50": {"target": "< 3 分钟", "actual": None},
+        "人工修改率": {"target": "< 30%", "actual": edit_rate},
+        "Guard误放行": {"target": "0", "actual": None},
+        "Guard误拦率": {"target": "< 8%", "actual": None},
+        "语言误判率": {"target": "< 1%", "actual": None},
     }
 
 

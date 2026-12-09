@@ -428,6 +428,33 @@
 
 **指标缺失规则**：某个指标采集失败时，该指标不出现在 `metrics` 中，而是列入 `unavailable_metrics` 数组并附原因。**禁止用 0 代替缺失值**（见 `PRD.md` FR-08.3）。
 
+**当前实现（`GET /api/dashboard`，无包络）与本节 V1.0 目标契约的差异**：
+
+| 项 | V1.0 目标契约（本节） | 当前实现 |
+|---|---|---|
+| 路径与包络 | `/api/v1/dashboard` + `code`/`message`/`data` | `/api/dashboard`，无包络 |
+| 指标容器 | `metrics`，键为英文 snake_case | `targets`，键为中文名 |
+| 缺失表达 | 指标不出现在 `metrics`，列入 `unavailable_metrics` | 指标保留，`actual` 为 `null` |
+| 竞品口径 | 不含买家回复率 | 已移除（P-6） |
+
+P-6 增量包已让当前实现满足本节的核心语义要求——**target 与实际值分离、缺失不用 0 冒充**。包络与路径对齐属独立工作，不在 P-6 范围。
+
+**`targets` 每项结构（P-6 起）**：
+
+```json
+{
+  "targets": {
+    "首次响应时长P50": { "target": "< 3 分钟", "actual": null },
+    "人工修改率": { "target": "< 30%", "actual": 0.24 },
+    "Guard误放行": { "target": "0", "actual": null },
+    "Guard误拦率": { "target": "< 8%", "actual": null },
+    "语言误判率": { "target": "< 1%", "actual": null }
+  }
+}
+```
+
+`actual` 为 `null` 表示**没有数据源**，不是「实测为零」。各项数据源盘点见 `docs/实施计划.md` §9.6.2。
+
 ### 4.2 红线命中审计
 
 | 项 | 值 |
